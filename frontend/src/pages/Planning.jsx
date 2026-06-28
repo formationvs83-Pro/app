@@ -8,7 +8,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import {
-  Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter,
+  Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription,
 } from "@/components/ui/dialog";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
@@ -201,7 +201,8 @@ export default function Planning() {
 
       <Dialog open={dialog} onOpenChange={setDialog}>
         <DialogContent className="sm:max-w-lg" data-testid="session-dialog">
-          <DialogHeader><DialogTitle style={{ fontFamily: "Work Sans" }}>{editing ? "Modifier la séance" : "Nouvelle séance"}</DialogTitle></DialogHeader>
+          <DialogHeader><DialogTitle style={{ fontFamily: "Work Sans" }}>{editing ? "Modifier la séance" : "Nouvelle séance"}</DialogTitle>
+          <DialogDescription className="sr-only">Formulaire de séance</DialogDescription></DialogHeader>
           <div className="space-y-4 py-2">
             <div>
               <Label className="text-xs">Titre *</Label>
@@ -271,6 +272,7 @@ export default function Planning() {
         <DialogContent className="sm:max-w-lg" data-testid="generate-dialog">
           <DialogHeader>
             <DialogTitle style={{ fontFamily: "Work Sans" }}>Générer des séances récurrentes</DialogTitle>
+            <DialogDescription className="sr-only">Génération de séances récurrentes</DialogDescription>
           </DialogHeader>
           <div className="space-y-4 py-2">
             <div>
