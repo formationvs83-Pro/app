@@ -1,0 +1,155 @@
+import { useEffect, useState } from "react";
+import { useParams, useNavigate } from "react-router-dom";
+import { api, formatDateFr } from "@/lib/api";
+import { Card, EtatBadge, StatutBadge, FormationPill, DualProgress } from "@/components/common";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import { ArrowLeft, Mail, Phone, CalendarDays, Circle, CircleDot, CheckCircle2 } from "lucide-react";
+import { toast } from "sonner";
+
+const CYCLE = { non_demarre: "en_cours", en_cours: "acquis", acquis: "non_demarre" };
+const STATE_META = {
+  non_demarre: { icon: Circle, color: "#A0A0A0", label: "Non démarré" },
+  en_cours: { icon: CircleDot, color: "#B45309", label: "En cours" },
+  acquis: { icon: CheckCircle2, color: "#3A5A40", label: "Acquis" },
+};
+
+export default function ApprenantDetail() {
+  const { id } = useParams();
+  const navigate = useNavigate();
+  const [data, setData] = useState(null);
+  const [loading, setLoading] = useState(true);
+
+  const load = async () => {
+    setLoading(true);
+    try { setData(await api.getApprenant(id)); }
+    catch { toast.error("Apprenant introuvable."); navigate("/apprenants"); }
+    finally { setLoading(false); }
+  };
+  useEffect(() => { load(); }, [id]);
+
+  const compStatut = (cid) => data?.progression?.[cid]?.statut || "non_demarre";
+
+  const toggle = async (cid) => {
+    const next = CYCLE[compStatut(cid)];
+    const updated = await api.setProgression(id, { competence_id: cid, statut: next });
+    setData((prev) => ({ ...updated, referentiel: prev.referentiel }));
+  };
+
+  const setStatut = async (cid, statut) => {
+    const updated = await api.setProgression(id, { competence_id: cid, statut });
+    setData((prev) => ({ ...updated, referentiel: prev.referentiel }));
+  };
+
+  if (loading || !data) {
+    return <div className="space-y-4"><Skeleton className="h-10 w-40" /><Skeleton className="h-36 rounded-[8px]" /><Skeleton className="h-64 rounded-[8px]" /></div>;
+  }
+
+  const m = data.metrics;
+
+  return (
+    <div data-testid="apprenant-detail-page">
+      <button onClick={() => navigate("/apprenants")} className="flex items-center gap-1.5 text-sm text-[#5C5C5C] hover:text-[#2D4A22] mb-5 transition-colors" data-testid="back-to-list">
+        <ArrowLeft className="h-4 w-4" /> Retour aux apprenants
+      </button>
+
+      <Card className="p-6 mb-6">
+        <div className="flex flex-col md:flex-row md:items-center gap-5">
+          <div className="h-16 w-16 rounded-full bg-[#E8F0E9] flex items-center justify-center text-[#2D4A22] font-semibold text-xl shrink-0">
+            {data.prenom?.[0]}{data.nom?.[0]}
+          </div>
+          <div className="flex-1">
+            <div className="flex items-center gap-3 flex-wrap">
+              <h1 className="text-2xl font-semibold text-[#2C2C2C]" style={{ fontFamily: "Work Sans" }}>{data.prenom} {data.nom}</h1>
+              <FormationPill formation={data.formation} />
+              <StatutBadge statut={data.statut} />
+              <EtatBadge etat={m.etat} />
+            </div>
+            <div className="flex items-center gap-4 mt-2 text-xs text-[#7C7C7C] flex-wrap">
+              {data.email && <span className="flex items-center gap-1.5"><Mail className="h-3.5 w-3.5" />{data.email}</span>}
+              {data.telephone && <span className="flex items-center gap-1.5"><Phone className="h-3.5 w-3.5" />{data.telephone}</span>}
+              <span className="flex items-center gap-1.5"><CalendarDays className="h-3.5 w-3.5" />Entré le {formatDateFr(data.date_entree)} · {m.jours_ecoules} jours</span>
+            </div>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mt-6">
+          <Stat label="Compétences acquises" value={`${m.competences_acquises}/${m.total_competences}`} />
+          <Stat label="Progression réelle" value={`${m.pct_reel}%`} />
+          <Stat label="Attendu (positionnement)" value={`${m.pct_attendu}%`} />
+          <Stat label="Écart" value={`${m.ecart > 0 ? "+" : ""}${m.ecart} pts`} highlight={m.etat} />
+        </div>
+        <div className="mt-5"><DualProgress reel={m.pct_reel} attendu={m.pct_attendu} /></div>
+        {data.notes && <p className="mt-5 text-sm text-[#5C5C5C] bg-[#F9F8F6] rounded-lg p-3 border border-[#E5E4DE]"><span className="text-xs uppercase tracking-wide text-[#A0A0A0] block mb-1">Notes</span>{data.notes}</p>}
+      </Card>
+
+      <div className="flex items-center justify-between mb-4">
+        <h2 className="text-xl font-medium text-[#2C2C2C]" style={{ fontFamily: "Work Sans" }}>Référentiel & progression</h2>
+        <span className="text-xs text-[#A0A0A0]">Cliquez sur une compétence pour changer son statut</span>
+      </div>
+
+      {data.referentiel.length === 0 ? (
+        <Card className="p-6 text-sm text-[#7C7C7C]">Cette formation n'a pas encore de référentiel. Ajoutez des blocs et compétences dans <button onClick={() => navigate("/formations")} className="text-[#2D4A22] underline">Formations</button>.</Card>
+      ) : (
+        <div className="space-y-4">
+          {data.referentiel.map((bloc) => {
+            const total = bloc.competences.length;
+            const acquis = bloc.competences.filter((c) => compStatut(c.id) === "acquis").length;
+            return (
+              <Card key={bloc.id} className="overflow-hidden" data-testid={`bloc-${bloc.id}`}>
+                <div className="flex items-center justify-between px-5 py-3.5 bg-[#F9F8F6] border-b border-[#E5E4DE]">
+                  <div className="flex items-center gap-2 min-w-0">
+                    {bloc.code && <span className="text-xs font-semibold text-white bg-[#2D4A22] rounded px-1.5 py-0.5 shrink-0">{bloc.code}</span>}
+                    <span className="text-sm font-medium text-[#2C2C2C] truncate">{bloc.titre}</span>
+                  </div>
+                  <span className="text-xs text-[#7C7C7C] shrink-0 ml-3">{acquis}/{total} acquis</span>
+                </div>
+                <div className="divide-y divide-[#F0EFEA]">
+                  {bloc.competences.map((c) => {
+                    const st = compStatut(c.id);
+                    const Meta = STATE_META[st];
+                    const Icon = Meta.icon;
+                    return (
+                      <div key={c.id} className="flex items-center gap-3 px-5 py-3 hover:bg-[#FCFCFB] transition-colors" data-testid={`competence-row-${c.id}`}>
+                        <button onClick={() => toggle(c.id)} className="shrink-0" data-testid={`toggle-competence-${c.id}`} title="Changer le statut">
+                          <Icon className="h-5 w-5" style={{ color: Meta.color }} strokeWidth={2} />
+                        </button>
+                        <div className="flex-1 min-w-0">
+                          <div className="text-sm text-[#2C2C2C] flex items-center gap-2">
+                            {c.code && <span className="text-xs text-[#A0A0A0]">{c.code}</span>}
+                            <span className={st === "acquis" ? "text-[#3A5A40]" : ""}>{c.titre}</span>
+                          </div>
+                        </div>
+                        <div className="hidden sm:flex items-center gap-1 shrink-0">
+                          {["non_demarre", "en_cours", "acquis"].map((s) => (
+                            <button key={s} onClick={() => setStatut(c.id, s)}
+                              className={`text-[11px] px-2 py-1 rounded-md transition-colors ${st === s ? "font-medium" : "text-[#A0A0A0] hover:bg-[#F0EFEA]"}`}
+                              style={st === s ? { color: STATE_META[s].color, backgroundColor: STATE_META[s].color + "18" } : {}}
+                              data-testid={`set-${s}-${c.id}`}>
+                              {STATE_META[s].label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    );
+                  })}
+                  {bloc.competences.length === 0 && <div className="px-5 py-3 text-xs text-[#A0A0A0]">Aucune compétence dans ce bloc.</div>}
+                </div>
+              </Card>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Stat({ label, value, highlight }) {
+  const color = highlight === "retard" ? "#C2410C" : highlight === "leger_retard" ? "#B45309" : "#2C2C2C";
+  return (
+    <div className="bg-[#F9F8F6] rounded-lg p-3.5 border border-[#E5E4DE]">
+      <div className="text-2xl font-semibold" style={{ fontFamily: "Work Sans", color }}>{value}</div>
+      <div className="text-[11px] text-[#7C7C7C] mt-0.5">{label}</div>
+    </div>
+  );
+}

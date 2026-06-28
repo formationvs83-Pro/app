@@ -1,72 +1,668 @@
-from fastapi import FastAPI, APIRouter
+from fastapi import FastAPI, APIRouter, HTTPException
 from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
 from motor.motor_asyncio import AsyncIOMotorClient
 import os
 import logging
 from pathlib import Path
-from pydantic import BaseModel, Field, ConfigDict
-from typing import List
+from pydantic import BaseModel, Field
+from typing import List, Optional
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timezone, date
 
 
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
 
-# MongoDB connection
 mongo_url = os.environ['MONGO_URL']
 client = AsyncIOMotorClient(mongo_url)
 db = client[os.environ['DB_NAME']]
 
-# Create the main app without a prefix
-app = FastAPI()
-
-# Create a router with the /api prefix
+app = FastAPI(title="Pilotage Formation API")
 api_router = APIRouter(prefix="/api")
 
 
-# Define Models
-class StatusCheck(BaseModel):
-    model_config = ConfigDict(extra="ignore")  # Ignore MongoDB's _id field
-    
-    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
-    client_name: str
-    timestamp: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+# ----------------------------- Helpers -----------------------------
+def now_iso() -> str:
+    return datetime.now(timezone.utc).isoformat()
 
-class StatusCheckCreate(BaseModel):
-    client_name: str
 
-# Add your routes to the router instead of directly to app
+def new_id() -> str:
+    return str(uuid.uuid4())
+
+
+def clean(doc: dict) -> dict:
+    doc.pop("_id", None)
+    return doc
+
+
+STATUTS_COMP = {"non_demarre", "en_cours", "acquis"}
+
+
+# ----------------------------- Models -----------------------------
+class Competence(BaseModel):
+    id: str = Field(default_factory=new_id)
+    titre: str
+    code: Optional[str] = ""
+    ordre: int = 0
+
+
+class Bloc(BaseModel):
+    id: str = Field(default_factory=new_id)
+    titre: str
+    code: Optional[str] = ""
+    ordre: int = 0
+    competences: List[Competence] = []
+
+
+class Formation(BaseModel):
+    id: str = Field(default_factory=new_id)
+    code: str
+    intitule: str
+    description: Optional[str] = ""
+    duree_mois: int = 12
+    couleur: Optional[str] = "#2D4A22"
+    blocs: List[Bloc] = []
+    created_at: str = Field(default_factory=now_iso)
+
+
+class FormationCreate(BaseModel):
+    code: str
+    intitule: str
+    description: Optional[str] = ""
+    duree_mois: int = 12
+    couleur: Optional[str] = "#2D4A22"
+
+
+class FormationUpdate(BaseModel):
+    code: Optional[str] = None
+    intitule: Optional[str] = None
+    description: Optional[str] = None
+    duree_mois: Optional[int] = None
+    couleur: Optional[str] = None
+    blocs: Optional[List[Bloc]] = None
+
+
+class Apprenant(BaseModel):
+    id: str = Field(default_factory=new_id)
+    nom: str
+    prenom: str
+    email: Optional[str] = ""
+    telephone: Optional[str] = ""
+    formation_id: str
+    date_entree: str  # ISO date YYYY-MM-DD
+    date_sortie_prevue: Optional[str] = None
+    statut: str = "actif"  # actif | termine | abandon | suspendu
+    notes: Optional[str] = ""
+    progression: dict = {}  # competence_id -> {statut, date_maj}
+    created_at: str = Field(default_factory=now_iso)
+
+
+class ApprenantCreate(BaseModel):
+    nom: str
+    prenom: str
+    email: Optional[str] = ""
+    telephone: Optional[str] = ""
+    formation_id: str
+    date_entree: str
+    date_sortie_prevue: Optional[str] = None
+    statut: str = "actif"
+    notes: Optional[str] = ""
+
+
+class ApprenantUpdate(BaseModel):
+    nom: Optional[str] = None
+    prenom: Optional[str] = None
+    email: Optional[str] = None
+    telephone: Optional[str] = None
+    formation_id: Optional[str] = None
+    date_entree: Optional[str] = None
+    date_sortie_prevue: Optional[str] = None
+    statut: Optional[str] = None
+    notes: Optional[str] = None
+
+
+class ProgressionUpdate(BaseModel):
+    competence_id: str
+    statut: str
+
+
+class Session(BaseModel):
+    id: str = Field(default_factory=new_id)
+    titre: str
+    formation_id: Optional[str] = None
+    date: str  # YYYY-MM-DD
+    heure_debut: Optional[str] = ""
+    heure_fin: Optional[str] = ""
+    lieu: Optional[str] = ""
+    type: Optional[str] = "cours"  # cours | evaluation | atelier | accompagnement
+    apprenant_ids: List[str] = []
+    notes: Optional[str] = ""
+    created_at: str = Field(default_factory=now_iso)
+
+
+class SessionCreate(BaseModel):
+    titre: str
+    formation_id: Optional[str] = None
+    date: str
+    heure_debut: Optional[str] = ""
+    heure_fin: Optional[str] = ""
+    lieu: Optional[str] = ""
+    type: Optional[str] = "cours"
+    apprenant_ids: List[str] = []
+    notes: Optional[str] = ""
+
+
+class Ressource(BaseModel):
+    id: str = Field(default_factory=new_id)
+    titre: str
+    type: str = "cours"  # cours | exercice | quiz | document | lien
+    formation_id: Optional[str] = None
+    bloc_id: Optional[str] = None
+    competence_id: Optional[str] = None
+    url: Optional[str] = ""
+    contenu: Optional[str] = ""
+    description: Optional[str] = ""
+    created_at: str = Field(default_factory=now_iso)
+
+
+class RessourceCreate(BaseModel):
+    titre: str
+    type: str = "cours"
+    formation_id: Optional[str] = None
+    bloc_id: Optional[str] = None
+    competence_id: Optional[str] = None
+    url: Optional[str] = ""
+    contenu: Optional[str] = ""
+    description: Optional[str] = ""
+
+
+# ----------------------------- Progression logic -----------------------------
+def parse_date(s: Optional[str]) -> Optional[date]:
+    if not s:
+        return None
+    try:
+        return datetime.fromisoformat(s).date()
+    except ValueError:
+        try:
+            return datetime.strptime(s[:10], "%Y-%m-%d").date()
+        except ValueError:
+            return None
+
+
+def compute_metrics(apprenant: dict, formation: Optional[dict]) -> dict:
+    competences = []
+    if formation:
+        for bloc in formation.get("blocs", []):
+            for comp in bloc.get("competences", []):
+                competences.append(comp["id"])
+    total = len(competences)
+    prog = apprenant.get("progression", {})
+    acquis = sum(1 for cid in competences if prog.get(cid, {}).get("statut") == "acquis")
+    en_cours = sum(1 for cid in competences if prog.get(cid, {}).get("statut") == "en_cours")
+    pct_reel = round((acquis / total) * 100) if total else 0
+
+    d_entree = parse_date(apprenant.get("date_entree"))
+    duree_mois = (formation.get("duree_mois") if formation else 12) or 12
+    total_days = duree_mois * 30.4
+    pct_attendu = 0
+    jours_ecoules = 0
+    if d_entree:
+        jours_ecoules = (date.today() - d_entree).days
+        if total_days > 0:
+            pct_attendu = max(0, min(100, round((jours_ecoules / total_days) * 100)))
+
+    ecart = pct_reel - pct_attendu
+    if ecart >= -5:
+        etat = "a_jour"
+    elif ecart >= -20:
+        etat = "leger_retard"
+    else:
+        etat = "retard"
+
+    return {
+        "total_competences": total,
+        "competences_acquises": acquis,
+        "competences_en_cours": en_cours,
+        "pct_reel": pct_reel,
+        "pct_attendu": pct_attendu,
+        "ecart": ecart,
+        "etat": etat,
+        "jours_ecoules": jours_ecoules,
+    }
+
+
+# ----------------------------- Routes: Formations -----------------------------
 @api_router.get("/")
 async def root():
-    return {"message": "Hello World"}
+    return {"message": "Pilotage Formation API", "status": "ok"}
 
-@api_router.post("/status", response_model=StatusCheck)
-async def create_status_check(input: StatusCheckCreate):
-    status_dict = input.model_dump()
-    status_obj = StatusCheck(**status_dict)
-    
-    # Convert to dict and serialize datetime to ISO string for MongoDB
-    doc = status_obj.model_dump()
-    doc['timestamp'] = doc['timestamp'].isoformat()
-    
-    _ = await db.status_checks.insert_one(doc)
-    return status_obj
 
-@api_router.get("/status", response_model=List[StatusCheck])
-async def get_status_checks():
-    # Exclude MongoDB's _id field from the query results
-    status_checks = await db.status_checks.find({}, {"_id": 0}).to_list(1000)
-    
-    # Convert ISO string timestamps back to datetime objects
-    for check in status_checks:
-        if isinstance(check['timestamp'], str):
-            check['timestamp'] = datetime.fromisoformat(check['timestamp'])
-    
-    return status_checks
+@api_router.get("/formations", response_model=List[Formation])
+async def list_formations():
+    docs = await db.formations.find().to_list(1000)
+    docs = sorted([clean(d) for d in docs], key=lambda x: x.get("code", ""))
+    return docs
 
-# Include the router in the main app
+
+@api_router.post("/formations", response_model=Formation)
+async def create_formation(payload: FormationCreate):
+    f = Formation(**payload.model_dump())
+    await db.formations.insert_one(f.model_dump())
+    return f
+
+
+@api_router.get("/formations/{formation_id}", response_model=Formation)
+async def get_formation(formation_id: str):
+    doc = await db.formations.find_one({"id": formation_id})
+    if not doc:
+        raise HTTPException(404, "Formation introuvable")
+    return clean(doc)
+
+
+@api_router.put("/formations/{formation_id}", response_model=Formation)
+async def update_formation(formation_id: str, payload: FormationUpdate):
+    doc = await db.formations.find_one({"id": formation_id})
+    if not doc:
+        raise HTTPException(404, "Formation introuvable")
+    updates = {k: v for k, v in payload.model_dump(exclude_none=True).items()}
+    if updates:
+        await db.formations.update_one({"id": formation_id}, {"$set": updates})
+    doc = await db.formations.find_one({"id": formation_id})
+    return clean(doc)
+
+
+@api_router.delete("/formations/{formation_id}")
+async def delete_formation(formation_id: str):
+    await db.formations.delete_one({"id": formation_id})
+    return {"deleted": True}
+
+
+class BlocCreate(BaseModel):
+    titre: str
+    code: Optional[str] = ""
+
+
+@api_router.post("/formations/{formation_id}/blocs", response_model=Formation)
+async def add_bloc(formation_id: str, payload: BlocCreate):
+    doc = await db.formations.find_one({"id": formation_id})
+    if not doc:
+        raise HTTPException(404, "Formation introuvable")
+    blocs = doc.get("blocs", [])
+    bloc = Bloc(titre=payload.titre, code=payload.code or "", ordre=len(blocs))
+    blocs.append(bloc.model_dump())
+    await db.formations.update_one({"id": formation_id}, {"$set": {"blocs": blocs}})
+    doc = await db.formations.find_one({"id": formation_id})
+    return clean(doc)
+
+
+@api_router.put("/formations/{formation_id}/blocs/{bloc_id}", response_model=Formation)
+async def update_bloc(formation_id: str, bloc_id: str, payload: BlocCreate):
+    doc = await db.formations.find_one({"id": formation_id})
+    if not doc:
+        raise HTTPException(404, "Formation introuvable")
+    for bloc in doc.get("blocs", []):
+        if bloc["id"] == bloc_id:
+            bloc["titre"] = payload.titre
+            bloc["code"] = payload.code or ""
+    await db.formations.update_one({"id": formation_id}, {"$set": {"blocs": doc["blocs"]}})
+    return clean(doc)
+
+
+@api_router.delete("/formations/{formation_id}/blocs/{bloc_id}", response_model=Formation)
+async def delete_bloc(formation_id: str, bloc_id: str):
+    doc = await db.formations.find_one({"id": formation_id})
+    if not doc:
+        raise HTTPException(404, "Formation introuvable")
+    doc["blocs"] = [b for b in doc.get("blocs", []) if b["id"] != bloc_id]
+    await db.formations.update_one({"id": formation_id}, {"$set": {"blocs": doc["blocs"]}})
+    return clean(doc)
+
+
+class CompetenceCreate(BaseModel):
+    titre: str
+    code: Optional[str] = ""
+
+
+@api_router.post("/formations/{formation_id}/blocs/{bloc_id}/competences", response_model=Formation)
+async def add_competence(formation_id: str, bloc_id: str, payload: CompetenceCreate):
+    doc = await db.formations.find_one({"id": formation_id})
+    if not doc:
+        raise HTTPException(404, "Formation introuvable")
+    for bloc in doc.get("blocs", []):
+        if bloc["id"] == bloc_id:
+            comps = bloc.setdefault("competences", [])
+            comp = Competence(titre=payload.titre, code=payload.code or "", ordre=len(comps))
+            comps.append(comp.model_dump())
+    await db.formations.update_one({"id": formation_id}, {"$set": {"blocs": doc["blocs"]}})
+    return clean(doc)
+
+
+@api_router.put("/formations/{formation_id}/blocs/{bloc_id}/competences/{competence_id}", response_model=Formation)
+async def update_competence(formation_id: str, bloc_id: str, competence_id: str, payload: CompetenceCreate):
+    doc = await db.formations.find_one({"id": formation_id})
+    if not doc:
+        raise HTTPException(404, "Formation introuvable")
+    for bloc in doc.get("blocs", []):
+        if bloc["id"] == bloc_id:
+            for comp in bloc.get("competences", []):
+                if comp["id"] == competence_id:
+                    comp["titre"] = payload.titre
+                    comp["code"] = payload.code or ""
+    await db.formations.update_one({"id": formation_id}, {"$set": {"blocs": doc["blocs"]}})
+    return clean(doc)
+
+
+@api_router.delete("/formations/{formation_id}/blocs/{bloc_id}/competences/{competence_id}", response_model=Formation)
+async def delete_competence(formation_id: str, bloc_id: str, competence_id: str):
+    doc = await db.formations.find_one({"id": formation_id})
+    if not doc:
+        raise HTTPException(404, "Formation introuvable")
+    for bloc in doc.get("blocs", []):
+        if bloc["id"] == bloc_id:
+            bloc["competences"] = [c for c in bloc.get("competences", []) if c["id"] != competence_id]
+    await db.formations.update_one({"id": formation_id}, {"$set": {"blocs": doc["blocs"]}})
+    return clean(doc)
+
+
+# ----------------------------- Routes: Apprenants -----------------------------
+async def enrich_apprenant(doc: dict) -> dict:
+    doc = clean(doc)
+    formation = await db.formations.find_one({"id": doc.get("formation_id")})
+    if formation:
+        formation = clean(formation)
+    doc["formation"] = {
+        "id": formation["id"],
+        "code": formation["code"],
+        "intitule": formation["intitule"],
+        "couleur": formation.get("couleur"),
+    } if formation else None
+    doc["metrics"] = compute_metrics(doc, formation)
+    return doc
+
+
+@api_router.get("/apprenants")
+async def list_apprenants(formation_id: Optional[str] = None, statut: Optional[str] = None):
+    query = {}
+    if formation_id:
+        query["formation_id"] = formation_id
+    if statut:
+        query["statut"] = statut
+    docs = await db.apprenants.find(query).to_list(2000)
+    result = [await enrich_apprenant(d) for d in docs]
+    result.sort(key=lambda x: (x.get("nom") or "").lower())
+    return result
+
+
+@api_router.post("/apprenants")
+async def create_apprenant(payload: ApprenantCreate):
+    formation = await db.formations.find_one({"id": payload.formation_id})
+    if not formation:
+        raise HTTPException(400, "Formation invalide")
+    a = Apprenant(**payload.model_dump())
+    await db.apprenants.insert_one(a.model_dump())
+    doc = await db.apprenants.find_one({"id": a.id})
+    return await enrich_apprenant(doc)
+
+
+@api_router.get("/apprenants/{apprenant_id}")
+async def get_apprenant(apprenant_id: str):
+    doc = await db.apprenants.find_one({"id": apprenant_id})
+    if not doc:
+        raise HTTPException(404, "Apprenant introuvable")
+    enriched = await enrich_apprenant(doc)
+    formation = await db.formations.find_one({"id": doc.get("formation_id")})
+    enriched["referentiel"] = clean(formation).get("blocs", []) if formation else []
+    return enriched
+
+
+@api_router.put("/apprenants/{apprenant_id}")
+async def update_apprenant(apprenant_id: str, payload: ApprenantUpdate):
+    doc = await db.apprenants.find_one({"id": apprenant_id})
+    if not doc:
+        raise HTTPException(404, "Apprenant introuvable")
+    updates = {k: v for k, v in payload.model_dump(exclude_none=True).items()}
+    if updates:
+        await db.apprenants.update_one({"id": apprenant_id}, {"$set": updates})
+    doc = await db.apprenants.find_one({"id": apprenant_id})
+    return await enrich_apprenant(doc)
+
+
+@api_router.delete("/apprenants/{apprenant_id}")
+async def delete_apprenant(apprenant_id: str):
+    await db.apprenants.delete_one({"id": apprenant_id})
+    return {"deleted": True}
+
+
+@api_router.put("/apprenants/{apprenant_id}/progression")
+async def update_progression(apprenant_id: str, payload: ProgressionUpdate):
+    if payload.statut not in STATUTS_COMP:
+        raise HTTPException(400, "Statut invalide")
+    doc = await db.apprenants.find_one({"id": apprenant_id})
+    if not doc:
+        raise HTTPException(404, "Apprenant introuvable")
+    prog = doc.get("progression", {})
+    prog[payload.competence_id] = {"statut": payload.statut, "date_maj": now_iso()}
+    await db.apprenants.update_one({"id": apprenant_id}, {"$set": {"progression": prog}})
+    doc = await db.apprenants.find_one({"id": apprenant_id})
+    return await enrich_apprenant(doc)
+
+
+# ----------------------------- Routes: Sessions -----------------------------
+@api_router.get("/sessions", response_model=List[Session])
+async def list_sessions():
+    docs = await db.sessions.find().to_list(2000)
+    docs = sorted([clean(d) for d in docs], key=lambda x: (x.get("date", ""), x.get("heure_debut", "")))
+    return docs
+
+
+@api_router.post("/sessions", response_model=Session)
+async def create_session(payload: SessionCreate):
+    s = Session(**payload.model_dump())
+    await db.sessions.insert_one(s.model_dump())
+    return s
+
+
+@api_router.put("/sessions/{session_id}", response_model=Session)
+async def update_session(session_id: str, payload: SessionCreate):
+    doc = await db.sessions.find_one({"id": session_id})
+    if not doc:
+        raise HTTPException(404, "Session introuvable")
+    await db.sessions.update_one({"id": session_id}, {"$set": payload.model_dump()})
+    doc = await db.sessions.find_one({"id": session_id})
+    return clean(doc)
+
+
+@api_router.delete("/sessions/{session_id}")
+async def delete_session(session_id: str):
+    await db.sessions.delete_one({"id": session_id})
+    return {"deleted": True}
+
+
+# ----------------------------- Routes: Ressources -----------------------------
+@api_router.get("/ressources", response_model=List[Ressource])
+async def list_ressources(formation_id: Optional[str] = None):
+    query = {}
+    if formation_id:
+        query["formation_id"] = formation_id
+    docs = await db.ressources.find(query).to_list(2000)
+    docs = sorted([clean(d) for d in docs], key=lambda x: x.get("created_at", ""), reverse=True)
+    return docs
+
+
+@api_router.post("/ressources", response_model=Ressource)
+async def create_ressource(payload: RessourceCreate):
+    r = Ressource(**payload.model_dump())
+    await db.ressources.insert_one(r.model_dump())
+    return r
+
+
+@api_router.put("/ressources/{ressource_id}", response_model=Ressource)
+async def update_ressource(ressource_id: str, payload: RessourceCreate):
+    doc = await db.ressources.find_one({"id": ressource_id})
+    if not doc:
+        raise HTTPException(404, "Ressource introuvable")
+    await db.ressources.update_one({"id": ressource_id}, {"$set": payload.model_dump()})
+    doc = await db.ressources.find_one({"id": ressource_id})
+    return clean(doc)
+
+
+@api_router.delete("/ressources/{ressource_id}")
+async def delete_ressource(ressource_id: str):
+    await db.ressources.delete_one({"id": ressource_id})
+    return {"deleted": True}
+
+
+# ----------------------------- Dashboard -----------------------------
+@api_router.get("/dashboard/stats")
+async def dashboard_stats():
+    formations = [clean(f) for f in await db.formations.find().to_list(1000)]
+    formations_by_id = {f["id"]: f for f in formations}
+    apprenants = await db.apprenants.find().to_list(2000)
+
+    total_actifs = 0
+    en_retard = 0
+    a_jour = 0
+    leger_retard = 0
+    par_formation = {f["id"]: {"id": f["id"], "code": f["code"], "intitule": f["intitule"],
+                               "couleur": f.get("couleur"), "nb": 0, "somme_pct": 0,
+                               "nb_retard": 0} for f in formations}
+
+    for a in apprenants:
+        a = clean(a)
+        if a.get("statut") != "actif":
+            continue
+        total_actifs += 1
+        formation = formations_by_id.get(a.get("formation_id"))
+        m = compute_metrics(a, formation)
+        if m["etat"] == "retard":
+            en_retard += 1
+        elif m["etat"] == "leger_retard":
+            leger_retard += 1
+        else:
+            a_jour += 1
+        bucket = par_formation.get(a.get("formation_id"))
+        if bucket:
+            bucket["nb"] += 1
+            bucket["somme_pct"] += m["pct_reel"]
+            if m["etat"] == "retard":
+                bucket["nb_retard"] += 1
+
+    formations_stats = []
+    for b in par_formation.values():
+        b["progression_moyenne"] = round(b["somme_pct"] / b["nb"]) if b["nb"] else 0
+        del b["somme_pct"]
+        formations_stats.append(b)
+    formations_stats.sort(key=lambda x: x["code"])
+
+    today = date.today().isoformat()
+    sessions = await db.sessions.find({"date": {"$gte": today}}).to_list(1000)
+    sessions = sorted([clean(s) for s in sessions], key=lambda x: (x.get("date", ""), x.get("heure_debut", "")))[:5]
+
+    return {
+        "total_apprenants_actifs": total_actifs,
+        "a_jour": a_jour,
+        "leger_retard": leger_retard,
+        "en_retard": en_retard,
+        "nb_formations": len(formations),
+        "formations": formations_stats,
+        "prochaines_sessions": sessions,
+    }
+
+
+# ----------------------------- Seed -----------------------------
+@api_router.post("/seed")
+async def seed():
+    existing = await db.formations.count_documents({})
+    if existing > 0:
+        return {"seeded": False, "message": "Donnees deja presentes"}
+
+    seeds = [
+        Formation(
+            code="SAMA",
+            intitule="Secrétaire Assistant Médico-Administratif",
+            description="Titre professionnel de niveau 4 (Bac).",
+            duree_mois=12, couleur="#2D4A22",
+            blocs=[
+                Bloc(titre="Assister une équipe dans la communication des informations et l'organisation des activités",
+                     code="CCP1", ordre=0, competences=[
+                         Competence(titre="Produire des documents professionnels courants", code="C1.1"),
+                         Competence(titre="Communiquer des informations par écrit", code="C1.2"),
+                         Competence(titre="Assurer la traçabilité et la conservation des informations", code="C1.3"),
+                         Competence(titre="Accueillir un visiteur et transmettre des informations oralement", code="C1.4"),
+                         Competence(titre="Planifier et organiser les activités de l'équipe", code="C1.5"),
+                     ]),
+                Bloc(titre="Assurer l'accueil et la prise en charge administrative du patient ou de l'usager",
+                     code="CCP2", ordre=1, competences=[
+                         Competence(titre="Renseigner et orienter le public dans un service sanitaire", code="C2.1"),
+                         Competence(titre="Planifier et gérer les rendez-vous de patients/usagers", code="C2.2"),
+                         Competence(titre="Assurer la prise en charge médico-administrative du patient", code="C2.3"),
+                     ]),
+                Bloc(titre="Traiter les dossiers et coordonner les opérations liées au parcours du patient",
+                     code="CCP3", ordre=2, competences=[
+                         Competence(titre="Retranscrire des écrits médicaux", code="C3.1"),
+                         Competence(titre="Assurer le suivi et la mise à jour des dossiers de patients", code="C3.2"),
+                         Competence(titre="Coordonner les opérations liées au parcours du patient", code="C3.3"),
+                     ]),
+            ],
+        ),
+        Formation(
+            code="SA",
+            intitule="Secrétaire Assistant(e)",
+            description="Titre professionnel de niveau 4 (Bac).",
+            duree_mois=10, couleur="#4A6FA5",
+            blocs=[
+                Bloc(titre="Assister une équipe dans la communication des informations et l'organisation des activités",
+                     code="CCP1", ordre=0, competences=[
+                         Competence(titre="Produire des documents professionnels courants", code="C1.1"),
+                         Competence(titre="Communiquer des informations par écrit", code="C1.2"),
+                         Competence(titre="Assurer la traçabilité et la conservation des informations", code="C1.3"),
+                         Competence(titre="Accueillir un visiteur et transmettre des informations oralement", code="C1.4"),
+                         Competence(titre="Planifier et organiser les activités de l'équipe", code="C1.5"),
+                     ]),
+                Bloc(titre="Traiter les opérations administratives liées à la gestion commerciale et aux ressources humaines",
+                     code="CCP2", ordre=1, competences=[
+                         Competence(titre="Assurer l'administration des achats et des ventes", code="C2.1"),
+                         Competence(titre="Répondre aux demandes d'information des clients et traiter les réclamations", code="C2.2"),
+                         Competence(titre="Élaborer et actualiser des tableaux de suivi de l'activité commerciale", code="C2.3"),
+                         Competence(titre="Assurer le suivi administratif courant du personnel", code="C2.4"),
+                     ]),
+            ],
+        ),
+        Formation(
+            code="SC",
+            intitule="Secrétaire Comptable",
+            description="Titre professionnel de niveau 4 (Bac).",
+            duree_mois=12, couleur="#D97757",
+            blocs=[
+                Bloc(titre="Assurer les travaux courants de secrétariat et assister une équipe",
+                     code="CCP1", ordre=0, competences=[
+                         Competence(titre="Produire des documents professionnels courants", code="C1.1"),
+                         Competence(titre="Communiquer des informations par écrit", code="C1.2"),
+                         Competence(titre="Assurer la traçabilité et la conservation des informations", code="C1.3"),
+                         Competence(titre="Accueillir un visiteur et transmettre des informations oralement", code="C1.4"),
+                         Competence(titre="Planifier et organiser les activités de l'équipe", code="C1.5"),
+                     ]),
+                Bloc(titre="Réaliser le traitement administratif des diverses fonctions de l'entreprise",
+                     code="CCP2", ordre=1, competences=[
+                         Competence(titre="Assurer l'administration des achats et des ventes", code="C2.1"),
+                         Competence(titre="Répondre aux demandes d'information et traiter les réclamations", code="C2.2"),
+                         Competence(titre="Assurer le suivi administratif courant du personnel", code="C2.3"),
+                     ]),
+                Bloc(titre="Assurer les travaux courants de comptabilité",
+                     code="CCP3", ordre=2, competences=[
+                         Competence(titre="Comptabiliser les documents commerciaux", code="C3.1"),
+                         Competence(titre="Comptabiliser les documents bancaires et effectuer le suivi de trésorerie", code="C3.2"),
+                         Competence(titre="Établir et comptabiliser les déclarations de TVA", code="C3.3"),
+                         Competence(titre="Contrôler, justifier et rectifier les comptes", code="C3.4"),
+                     ]),
+            ],
+        ),
+    ]
+    await db.formations.insert_many([f.model_dump() for f in seeds])
+    return {"seeded": True, "count": len(seeds)}
+
+
 app.include_router(api_router)
 
 app.add_middleware(
@@ -77,12 +673,10 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Configure logging
-logging.basicConfig(
-    level=logging.INFO,
-    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
-)
+logging.basicConfig(level=logging.INFO,
+                    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
 logger = logging.getLogger(__name__)
+
 
 @app.on_event("shutdown")
 async def shutdown_db_client():

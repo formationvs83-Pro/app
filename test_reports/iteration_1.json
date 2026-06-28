@@ -1,0 +1,35 @@
+{
+  "summary": "First iteration: full backend + frontend testing for Pilotage Formation. All 11 backend pytest tests pass (health, seed idempotence, formations CRUD with blocs/competences, apprenants CRUD + invalid formation 400, progression update with metrics, positionnement etats retard/a_jour, sessions CRUD, ressources CRUD, dashboard stats). Frontend critical flows verified end-to-end via Playwright: Dashboard renders 4 stat cards + 'Par formation' breakdown + Prochaines séances; Apprenants page creates a new apprenant via dialog (3 formations in Select), shows dual progress bars; Apprenant detail loads with referentiel, competence toggle cycles non_demarre->en_cours->acquis updating progression (1/9 = 11%); Formations page shows SAMA/SA/SC tabs, inline form adds a bloc (with code + intitule) and a competence inside it, Modifier opens edit dialog correctly; Planning creates a session via dialog and it appears in 'À venir'; Ressources creates a resource via dialog, filters (type + formation) are present.",
+  "backend_issues": {
+    "critical": [],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_api.py",
+    "/app/test_reports/pytest/pytest_results.xml"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "server.py: enrich_apprenant mutates the doc returned by motor (clean() pops _id). It works but consider not mutating Mongo result objects.",
+    "Bloc/Competence creation on Formations page uses an inline form, NOT a dialog (unlike sessions/ressources). This inconsistency could confuse future automated tests; if intentional, fine, otherwise consider unifying UX.",
+    "PUT /api/sessions/{id} and /api/ressources/{id} require the FULL SessionCreate/RessourceCreate payload (not partial). Consider a partial update model for consistency with apprenants/formations PUTs.",
+    "No backend pagination on /api/apprenants and /api/sessions (to_list(2000) hard cap). Will not scale beyond 2000 docs.",
+    "No DELETE cascade: deleting a Formation does NOT delete its Apprenants. Frontend may then show apprenants pointing to nonexistent formations.",
+    "Dashboard 'Par formation' shows '2 en retard' for SAMA on a freshly seeded DB because 2 of 3 seeded apprenants entered long ago — that's expected, just FYI."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_api.py"
+  ],
+  "success_rate": {"backend": "100%", "frontend": "100%"},
+  "test_credentials": "None - app has no authentication (mono-utilisateur).",
+  "seed_data_creation": "Used existing seed (3 formations SAMA/SA/SC + 3 demo apprenants + 1 session). Test data created during tests (TEST_ prefixed) was cleaned up via API at the end of the run.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Backend tests live at /app/backend/tests/test_api.py and can be re-run with pytest. Frontend Playwright notes: (1) For shadcn dialog text inputs, the <input> element has no explicit type attribute, so use selector `div[role=\"dialog\"] input` and filter where type is null/empty/text (NOT `input[type=\"text\"]`). (2) Formations bloc/competence creation uses INLINE forms, not modals: input[placeholder*='Intitulé du bloc'] and input[placeholder*='Ajouter une compétence'] for the field, then click data-testid='add-comp-{blocId}' or button with text 'Ajouter'. (3) Select dropdowns in dialogs need a small wait (~400ms) after opening before clicking [role='option'].",
+  "rca of the issue": "No bugs found."
+}
