@@ -5,7 +5,7 @@ import { presenceLabel } from "@/pages/Apprenants";
 import { Card, EtatBadge, StatutBadge, FormationPill, DualProgress } from "@/components/common";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { ArrowLeft, Mail, Phone, CalendarDays, Circle, CircleDot, CheckCircle2, Lightbulb, ExternalLink, FileText, PencilRuler, HelpCircle, Paperclip, Link2 } from "lucide-react";
+import { ArrowLeft, Mail, Phone, CalendarDays, Circle, CircleDot, CheckCircle2, Lightbulb, ExternalLink, FileText, PencilRuler, HelpCircle, Paperclip, Link2, FileDown } from "lucide-react";
 import { toast } from "sonner";
 
 const CYCLE = { non_demarre: "en_cours", en_cours: "acquis", acquis: "non_demarre" };
@@ -63,7 +63,7 @@ export default function ApprenantDetail() {
       </button>
 
       <Card className="p-6 mb-6">
-        <div className="flex flex-col md:flex-row md:items-center gap-5">
+        <div className="flex flex-col md:flex-row md:items-start gap-5">
           <div className="h-16 w-16 rounded-full bg-[#E8F0E9] flex items-center justify-center text-[#2D4A22] font-semibold text-xl shrink-0">
             {data.prenom?.[0]}{data.nom?.[0]}
           </div>
@@ -80,6 +80,10 @@ export default function ApprenantDetail() {
               <span className="flex items-center gap-1.5"><CalendarDays className="h-3.5 w-3.5" />Entré le {formatDateFr(data.date_entree)} · {presenceLabel(data.jours_presence && data.jours_presence.length ? data.jours_presence : m.jours_presence)} · {m.jours_suivis} jours de cours suivis</span>
             </div>
           </div>
+          <a href={api.bilanPdfUrl(id)} target="_blank" rel="noopener noreferrer" data-testid="export-pdf-button"
+            className="inline-flex items-center gap-2 rounded-lg border border-[#2D4A22] text-[#2D4A22] px-3.5 py-2 text-sm font-medium hover:bg-[#E8F0E9] transition-colors shrink-0">
+            <FileDown className="h-4 w-4" /> Bilan PDF
+          </a>
         </div>
 
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mt-6">

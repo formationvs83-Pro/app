@@ -14,7 +14,9 @@ import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
-import { Plus, MapPin, Clock, Trash2, Pencil, CalendarDays, Repeat } from "lucide-react";
+import { Plus, MapPin, Clock, Trash2, Pencil, CalendarDays, Repeat, Users, List, CalendarRange } from "lucide-react";
+import { Checkbox } from "@/components/ui/checkbox";
+import PlanningCalendar from "@/components/PlanningCalendar";
 import { toast } from "sonner";
 
 const TYPE_META = {
@@ -32,16 +34,18 @@ const JOURS = [
   { key: "vendredi", label: "Ven" },
 ];
 
-const empty = { titre: "", formation_id: "none", date: "", heure_debut: "", heure_fin: "", lieu: "", type: "cours", notes: "" };
+const empty = { titre: "", formation_id: "none", date: "", heure_debut: "", heure_fin: "", lieu: "", type: "cours", notes: "", apprenant_ids: [] };
 
 function isoToday() { return new Date().toISOString().slice(0, 10); }
 function isoPlusMonths(n) { const d = new Date(); d.setMonth(d.getMonth() + n); return d.toISOString().slice(0, 10); }
 
-const emptyGen = { titre: "Séance", type: "cours", formation_id: "none", lieu: "", heure_debut: "09:00", heure_fin: "16:30", jours: ["mardi", "jeudi"], date_debut: "", date_fin: "" };
+const emptyGen = { titre: "Séance", type: "cours", formation_id: "none", lieu: "", heure_debut: "09:00", heure_fin: "16:30", jours: ["mardi", "jeudi"], apprenant_ids: [], date_debut: "", date_fin: "" };
 
 export default function Planning() {
   const [sessions, setSessions] = useState([]);
   const [formations, setFormations] = useState([]);
+  const [apprenants, setApprenants] = useState([]);
+  const [view, setView] = useState("calendrier");
   const [loading, setLoading] = useState(true);
   const [dialog, setDialog] = useState(false);
   const [editing, setEditing] = useState(null);
@@ -53,14 +57,25 @@ export default function Planning() {
   const load = async () => {
     setLoading(true);
     try {
-      const [s, f] = await Promise.all([api.listSessions(), api.listFormations()]);
-      setSessions(s); setFormations(f);
+      const [s, f, a] = await Promise.all([api.listSessions(), api.listFormations(), api.listApprenants()]);
+      setSessions(s); setFormations(f); setApprenants(a);
     } finally { setLoading(false); }
   };
   useEffect(() => { load(); }, []);
 
-  const openCreate = () => { setEditing(null); setForm({ ...empty, date: new Date().toISOString().slice(0, 10) }); setDialog(true); };
-  const openEdit = (s) => { setEditing(s); setForm({ ...s, formation_id: s.formation_id || "none", date: (s.date || "").slice(0, 10) }); setDialog(true); };
+  const openCreate = (presetDate) => { setEditing(null); setForm({ ...empty, date: presetDate || isoToday() }); setDialog(true); };
+  const openEdit = (s) => { setEditing(s); setForm({ ...s, formation_id: s.formation_id || "none", date: (s.date || "").slice(0, 10), apprenant_ids: s.apprenant_ids || [] }); setDialog(true); };
+
+  const toggleApprenant = (setter, id) => {
+    setter((prev) => {
+      const list = prev.apprenant_ids || [];
+      const next = list.includes(id) ? list.filter((x) => x !== id) : [...list, id];
+      return { ...prev, apprenant_ids: next };
+    });
+  };
+
+  // apprenants éligibles selon la formation choisie (none => tous)
+  const eligibles = (formationId) => apprenants.filter((a) => formationId === "none" || !formationId || a.formation_id === formationId);
 
   const save = async () => {
     if (!form.titre || !form.date) { toast.error("Titre et date requis."); return; }
@@ -119,6 +134,9 @@ export default function Planning() {
           <div className="flex items-center gap-3 mt-1 text-xs text-[#7C7C7C] flex-wrap">
             {(s.heure_debut || s.heure_fin) && <span className="flex items-center gap-1"><Clock className="h-3.5 w-3.5" />{s.heure_debut}{s.heure_fin ? ` – ${s.heure_fin}` : ""}</span>}
             {s.lieu && <span className="flex items-center gap-1"><MapPin className="h-3.5 w-3.5" />{s.lieu}</span>}
+            {s.apprenant_ids && s.apprenant_ids.length > 0 && (
+              <span className="flex items-center gap-1" data-testid={`session-attendees-${s.id}`}><Users className="h-3.5 w-3.5" />{s.apprenant_ids.length} apprenante(s)</span>
+            )}
           </div>
         </div>
         <div className="flex items-center gap-1 shrink-0">
@@ -146,11 +164,26 @@ export default function Planning() {
         </Button>
       </PageHeader>
 
+      <div className="flex items-center gap-2 mb-5">
+        <div className="inline-flex rounded-lg border border-[#E5E4DE] bg-white p-0.5" data-testid="view-toggle">
+          <button onClick={() => setView("calendrier")} data-testid="view-calendrier"
+            className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${view === "calendrier" ? "bg-[#2D4A22] text-white" : "text-[#5C5C5C] hover:bg-[#F0EFEA]"}`}>
+            <CalendarRange className="h-4 w-4" /> Calendrier
+          </button>
+          <button onClick={() => setView("liste")} data-testid="view-liste"
+            className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${view === "liste" ? "bg-[#2D4A22] text-white" : "text-[#5C5C5C] hover:bg-[#F0EFEA]"}`}>
+            <List className="h-4 w-4" /> Liste
+          </button>
+        </div>
+      </div>
+
       {loading ? (
         <div className="space-y-3">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-20 rounded-[8px]" />)}</div>
+      ) : view === "calendrier" ? (
+        <PlanningCalendar sessions={sessions} onDayClick={(iso) => openCreate(iso)} onSessionClick={(s) => openEdit(s)} />
       ) : sessions.length === 0 ? (
         <Card><EmptyState title="Aucune séance" message="Planifiez votre première séance pour structurer vos interventions."
-          action={<Button onClick={openCreate} className="bg-[#2D4A22] hover:bg-[#1F3317] text-white rounded-lg"><Plus className="h-4 w-4 mr-2" />Nouvelle séance</Button>} /></Card>
+          action={<Button onClick={() => openCreate()} className="bg-[#2D4A22] hover:bg-[#1F3317] text-white rounded-lg"><Plus className="h-4 w-4 mr-2" />Nouvelle séance</Button>} /></Card>
       ) : (
         <div className="space-y-6">
           <div>
@@ -212,6 +245,15 @@ export default function Planning() {
             <div>
               <Label className="text-xs">Lieu</Label>
               <Input data-testid="session-lieu" value={form.lieu} onChange={(e) => setForm({ ...form, lieu: e.target.value })} className="mt-1.5 border-[#E5E4DE]" />
+            </div>
+            <div>
+              <Label className="text-xs">Apprenantes rattachées</Label>
+              <AttendeePicker
+                items={eligibles(form.formation_id)}
+                selected={form.apprenant_ids}
+                onToggle={(id) => toggleApprenant(setForm, id)}
+                testid="session-attendees"
+              />
             </div>
             <div>
               <Label className="text-xs">Notes</Label>
@@ -292,6 +334,15 @@ export default function Planning() {
                 <Input data-testid="gen-lieu" value={gen.lieu} onChange={(e) => setGen({ ...gen, lieu: e.target.value })} className="mt-1.5 border-[#E5E4DE]" />
               </div>
             </div>
+            <div>
+              <Label className="text-xs">Apprenantes rattachées (à toutes les séances générées)</Label>
+              <AttendeePicker
+                items={eligibles(gen.formation_id)}
+                selected={gen.apprenant_ids}
+                onToggle={(id) => toggleApprenant(setGen, id)}
+                testid="gen-attendees"
+              />
+            </div>
             <p className="text-[11px] text-[#7A4E13] bg-[#FBF7EE] border border-[#EFE7D6] rounded-lg p-2.5">
               Les jours fériés français et les fermetures de l'école (17→31 août, 17→31 décembre) sont automatiquement ignorés. Les séances déjà existantes (même date/titre) ne sont pas dupliquées.
             </p>
@@ -304,6 +355,26 @@ export default function Planning() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+    </div>
+  );
+}
+
+function AttendeePicker({ items, selected, onToggle, testid }) {
+  if (!items || items.length === 0) {
+    return <p className="mt-1.5 text-xs text-[#A0A0A0]">Aucune apprenante disponible pour ce filtre.</p>;
+  }
+  return (
+    <div className="mt-1.5 max-h-40 overflow-y-auto rounded-lg border border-[#E5E4DE] divide-y divide-[#F0EFEA]" data-testid={testid}>
+      {items.map((a) => {
+        const checked = selected.includes(a.id);
+        return (
+          <label key={a.id} className="flex items-center gap-2.5 px-3 py-2 cursor-pointer hover:bg-[#F9F8F6]" data-testid={`${testid}-item-${a.id}`}>
+            <Checkbox checked={checked} onCheckedChange={() => onToggle(a.id)} />
+            <span className="text-sm text-[#2C2C2C]">{a.prenom} {a.nom}</span>
+            {a.formation && <span className="text-[11px] text-[#A0A0A0] ml-auto">{a.formation.code}</span>}
+          </label>
+        );
+      })}
     </div>
   );
 }

@@ -44,6 +44,8 @@ export const api = {
   createRessource: (d) => client.post("/ressources", d).then((r) => r.data),
   updateRessource: (id, d) => client.put(`/ressources/${id}`, d).then((r) => r.data),
   deleteRessource: (id) => client.delete(`/ressources/${id}`).then((r) => r.data),
+
+  bilanPdfUrl: (id) => `${API}/apprenants/${id}/bilan.pdf`,
 };
 
 export const ETAT_META = {

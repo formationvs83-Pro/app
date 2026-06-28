@@ -579,6 +579,131 @@ async def recommandations(apprenant_id: str):
     return {"competences": items, "total_supports": total}
 
 
+@api_router.get("/apprenants/{apprenant_id}/bilan.pdf")
+async def bilan_pdf(apprenant_id: str):
+    from io import BytesIO
+    from fastapi.responses import Response
+    from reportlab.lib.pagesizes import A4
+    from reportlab.lib.units import mm
+    from reportlab.lib import colors
+    from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
+    from reportlab.platypus import (SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle)
+
+    doc = await db.apprenants.find_one({"id": apprenant_id})
+    if not doc:
+        raise HTTPException(404, "Apprenant introuvable")
+    doc = clean(doc)
+    formation = await db.formations.find_one({"id": doc.get("formation_id")})
+    formation = clean(formation) if formation else None
+    m = compute_metrics(doc, formation)
+    prog = doc.get("progression", {})
+
+    GREEN = colors.HexColor("#2D4A22")
+    DARK = colors.HexColor("#2C2C2C")
+    GREY = colors.HexColor("#5C5C5C")
+    LIGHT = colors.HexColor("#E5E4DE")
+    BG = colors.HexColor("#F9F8F6")
+
+    styles = getSampleStyleSheet()
+    h1 = ParagraphStyle("h1", parent=styles["Title"], textColor=GREEN, fontSize=20, spaceAfter=2, alignment=0)
+    sub = ParagraphStyle("sub", parent=styles["Normal"], textColor=GREY, fontSize=9, spaceAfter=10)
+    h2 = ParagraphStyle("h2", parent=styles["Heading2"], textColor=DARK, fontSize=12, spaceBefore=12, spaceAfter=6)
+    normal = ParagraphStyle("n", parent=styles["Normal"], textColor=DARK, fontSize=9, leading=13)
+    small = ParagraphStyle("s", parent=styles["Normal"], textColor=GREY, fontSize=8)
+
+    STATUT_LABEL = {"acquis": "Acquis", "en_cours": "En cours", "non_demarre": "Non démarré"}
+    STATUT_HEX = {"acquis": "#3A5A40", "en_cours": "#B45309", "non_demarre": "#5C5C5C"}
+
+    jours_label = " · ".join(j.capitalize()[:3] for j in (m.get("jours_presence") or []))
+    etat_label = {"a_jour": "À jour", "leger_retard": "Léger retard", "retard": "En retard"}.get(m["etat"], m["etat"])
+
+    buf = BytesIO()
+    pdf = SimpleDocTemplate(buf, pagesize=A4, topMargin=18 * mm, bottomMargin=16 * mm,
+                            leftMargin=18 * mm, rightMargin=18 * mm, title=f"Bilan {doc['prenom']} {doc['nom']}")
+    elems = []
+    elems.append(Paragraph("Bilan de positionnement", h1))
+    elems.append(Paragraph(f"{doc['prenom']} {doc['nom']} — {formation['intitule'] if formation else 'Sans formation'} ({formation['code'] if formation else '—'})", sub))
+
+    info = [
+        ["Date d'entrée", format_fr(doc.get("date_entree")), "Jours de présence", jours_label or "—"],
+        ["Jours de cours suivis", str(m["jours_suivis"]), "Objectif (jours)", str(m["jours_cibles"])],
+        ["Date d'édition", format_fr(date.today().isoformat()), "État", etat_label],
+    ]
+    t = Table(info, colWidths=[40 * mm, 45 * mm, 40 * mm, 45 * mm])
+    t.setStyle(TableStyle([
+        ("FONTSIZE", (0, 0), (-1, -1), 8.5),
+        ("TEXTCOLOR", (0, 0), (0, -1), GREY),
+        ("TEXTCOLOR", (2, 0), (2, -1), GREY),
+        ("TEXTCOLOR", (1, 0), (1, -1), DARK),
+        ("TEXTCOLOR", (3, 0), (3, -1), DARK),
+        ("BACKGROUND", (0, 0), (-1, -1), BG),
+        ("BOX", (0, 0), (-1, -1), 0.5, LIGHT),
+        ("INNERGRID", (0, 0), (-1, -1), 0.5, LIGHT),
+        ("TOPPADDING", (0, 0), (-1, -1), 5), ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
+        ("LEFTPADDING", (0, 0), (-1, -1), 7),
+    ]))
+    elems.append(t)
+    elems.append(Spacer(1, 8))
+
+    metrics_data = [[
+        Paragraph(f"<b>{m['competences_acquises']}/{m['total_competences']}</b><br/><font size=7 color='#5C5C5C'>Compétences acquises</font>", normal),
+        Paragraph(f"<b>{m['pct_reel']}%</b><br/><font size=7 color='#5C5C5C'>Progression réelle</font>", normal),
+        Paragraph(f"<b>{m['pct_attendu']}%</b><br/><font size=7 color='#5C5C5C'>Attendu (positionnement)</font>", normal),
+        Paragraph(f"<b>{'+' if m['ecart'] > 0 else ''}{m['ecart']} pts</b><br/><font size=7 color='#5C5C5C'>Écart</font>", normal),
+    ]]
+    mt = Table(metrics_data, colWidths=[42 * mm] * 4)
+    mt.setStyle(TableStyle([
+        ("BOX", (0, 0), (-1, -1), 0.5, LIGHT), ("INNERGRID", (0, 0), (-1, -1), 0.5, LIGHT),
+        ("BACKGROUND", (0, 0), (-1, -1), colors.white),
+        ("TOPPADDING", (0, 0), (-1, -1), 8), ("BOTTOMPADDING", (0, 0), (-1, -1), 8),
+        ("LEFTPADDING", (0, 0), (-1, -1), 8), ("ALIGN", (0, 0), (-1, -1), "LEFT"),
+    ]))
+    elems.append(mt)
+
+    elems.append(Paragraph("Référentiel & progression", h2))
+    if not formation or not formation.get("blocs"):
+        elems.append(Paragraph("Aucun référentiel défini pour cette formation.", small))
+    else:
+        for bloc in formation["blocs"]:
+            comps = bloc.get("competences", [])
+            acquis = sum(1 for c in comps if prog.get(c["id"], {}).get("statut") == "acquis")
+            elems.append(Spacer(1, 6))
+            elems.append(Paragraph(f"<b>{bloc.get('code','')}</b> — {bloc.get('titre','')} <font color='#5C5C5C'>({acquis}/{len(comps)} acquis)</font>", normal))
+            rows = []
+            for c in comps:
+                st = prog.get(c["id"], {}).get("statut", "non_demarre")
+                rows.append([
+                    Paragraph(f"<font color='#5C5C5C' size=8>{c.get('code','')}</font> {c['titre']}", normal),
+                    Paragraph(f"<font color='{STATUT_HEX[st]}'>{STATUT_LABEL[st]}</font>", normal),
+                ])
+            if rows:
+                ct = Table(rows, colWidths=[130 * mm, 30 * mm])
+                ct.setStyle(TableStyle([
+                    ("FONTSIZE", (0, 0), (-1, -1), 8.5),
+                    ("LINEBELOW", (0, 0), (-1, -2), 0.4, colors.HexColor("#F0EFEA")),
+                    ("TOPPADDING", (0, 0), (-1, -1), 4), ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+                    ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                ]))
+                elems.append(ct)
+
+    elems.append(Spacer(1, 16))
+    elems.append(Paragraph("Document généré par Atelier · Pilotage de formation. L'avancement attendu tient compte du rythme (jours de présence), des jours fériés et des fermetures de l'école.", small))
+
+    pdf.build(elems)
+    buf.seek(0)
+    filename = f"bilan_{doc['nom']}_{doc['prenom']}.pdf".replace(" ", "_")
+    return Response(content=buf.getvalue(), media_type="application/pdf",
+                    headers={"Content-Disposition": f'inline; filename="{filename}"'})
+
+
+def format_fr(iso: Optional[str]) -> str:
+    d = parse_date(iso)
+    if not d:
+        return "—"
+    mois = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."]
+    return f"{d.day:02d} {mois[d.month - 1]} {d.year}"
+
+
 # ----------------------------- Routes: Sessions -----------------------------
 @api_router.get("/sessions", response_model=List[Session])
 async def list_sessions():
@@ -602,6 +727,7 @@ class GenererSessions(BaseModel):
     heure_debut: Optional[str] = ""
     heure_fin: Optional[str] = ""
     jours: List[str] = ["mardi", "jeudi"]
+    apprenant_ids: List[str] = []
     date_debut: str
     date_fin: str
     exclure_feries_fermetures: bool = True
@@ -639,7 +765,7 @@ async def generer_sessions(payload: GenererSessions):
                     s = Session(
                         titre=payload.titre, type=payload.type, formation_id=payload.formation_id,
                         lieu=payload.lieu, heure_debut=payload.heure_debut, heure_fin=payload.heure_fin,
-                        date=cur.isoformat(),
+                        apprenant_ids=payload.apprenant_ids, date=cur.isoformat(),
                     )
                     to_insert.append(s.model_dump())
                     existing_keys.add(key)
