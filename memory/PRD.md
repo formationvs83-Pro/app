@@ -27,11 +27,19 @@ progression individuelle, gestion des sessions, contenus pédagogiques, et gesti
 - ✅ Tableau de bord : 4 stats (actifs, à jour, léger retard, en retard), répartition par formation, prochaines séances.
 - ✅ Apprenants : CRUD complet, recherche + filtres (formation/statut), barre de progression duale (réel vs attendu), badge d'état.
 - ✅ Détail apprenant : référentiel par blocs, validation de compétences (non démarré / en cours / acquis), métriques de positionnement.
-- ✅ Formations & Référentiels : CRUD formations (onglets), édition blocs + compétences inline, couleur/durée.
+- ✅ Formations & Référentiels : CRUD formations (onglets), édition blocs + compétences inline, couleur, **objectif en jours de formation (jours_cibles)**.
 - ✅ Planning : CRUD séances (cours/évaluation/atelier/accompagnement), vue à venir/passées.
-- ✅ Ressources : CRUD supports (cours/exercice/quiz/document/lien), filtres type/formation.
-- ✅ Seed des 3 référentiels types SAMA/SA/SC (éditables) via `POST /api/seed`.
-- ✅ Tests : 100 % backend (pytest) + 100 % frontend (Playwright), aucun bug.
+- ✅ Ressources : CRUD supports (cours/exercice/quiz/document/lien), filtres type/formation, **liaison ressource ↔ compétence**.
+- ✅ Recommandation automatique : panneau « Supports recommandés à travailler » sur la fiche apprenant (supports liés aux compétences non acquises).
+- ✅ **Rythme par apprenante** : jours de présence configurables (Lun→Ven, défaut Mar+Jeu). SAMA = mardi+jeudi ; SA/SC variables selon la direction de l'école. Le positionnement attendu = nombre réel de jours de cours suivis (vrais mardis/jeudis écoulés) ÷ jours_cibles.
+- ✅ Formation SC restructurée : un seul bloc **AT1 — « Assurer les travaux administratifs de secrétariat au quotidien »**.
+- ✅ Tests : 100 % backend (pytest) + frontend (Playwright) sur 3 itérations, aucun bug ouvert.
+
+## Modèle de calcul du positionnement
+- `formation.jours_cibles` : nombre de jours de cours pour valider le titre (SAMA 90, SA 75, SC 90 par défaut, éditable).
+- `apprenant.jours_presence` : liste parmi mardi/jeudi (ou autre jour) → 1 ou 2 jours/semaine, propre à chaque apprenante.
+- `jours_suivis` = nombre réel de jours de présence (weekdays cibles) entre date_entree et aujourd'hui.
+- `pct_attendu` = jours_suivis / jours_cibles ; `etat` = a_jour (écart≥-5) / leger_retard (≥-20) / retard.
 
 ## Backlog / prochaines étapes
 - P1 : Vue calendrier mensuelle pour le planning ; rattacher des apprenants à une séance.
