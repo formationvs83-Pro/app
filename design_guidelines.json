@@ -1,0 +1,102 @@
+{
+  "theme": "Light",
+  "archetype": "Archetype 1: Organic & Earthy",
+  "mood": "Calm, Professional, Trustworthy, Low-Stimulus",
+  "typography": {
+    "fonts": {
+      "heading": "Work Sans",
+      "body": "IBM Plex Sans",
+      "imports": [
+        "@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=Work+Sans:wght@400;500;600;700&display=swap');"
+      ]
+    },
+    "hierarchy": {
+      "h1": "text-3xl sm:text-4xl tracking-tight font-semibold text-[#2C2C2C]",
+      "h2": "text-2xl sm:text-3xl tracking-tight font-medium text-[#2C2C2C]",
+      "h3": "text-lg sm:text-xl font-medium text-[#2C2C2C]",
+      "body": "text-sm sm:text-base leading-relaxed text-[#5C5C5C]",
+      "labels": "text-xs tracking-[0.15em] uppercase font-semibold text-[#7C7C7C]"
+    }
+  },
+  "colors": {
+    "background": {
+      "app": "#F9F8F6",
+      "surface": "#FFFFFF",
+      "surface_hover": "#F0EFEA"
+    },
+    "border": {
+      "default": "#E5E4DE",
+      "focus": "#8DAA91"
+    },
+    "primary": {
+      "default": "#2D4A22",
+      "hover": "#1F3317",
+      "text": "#FFFFFF"
+    },
+    "status": {
+      "success": "#3A5A40",
+      "success_bg": "#E8F0E9",
+      "warning": "#D97757",
+      "warning_bg": "#F9EAE5",
+      "info": "#4A6FA5",
+      "info_bg": "#EAF0F8"
+    },
+    "text": {
+      "primary": "#2C2C2C",
+      "secondary": "#5C5C5C",
+      "disabled": "#A0A0A0"
+    }
+  },
+  "spacing_and_layout": {
+    "grid_strategy": "Control Room Grid Mode B: Dense but breathable. Focus on bento-style modular boxes for dashboard widgets.",
+    "container_padding": "p-6 md:p-8",
+    "gap": "gap-4 md:gap-6",
+    "border_radius": "rounded-[8px]",
+    "shadows": {
+      "card_default": "none",
+      "card_hover": "shadow-sm shadow-[#2C2C2C]/5"
+    }
+  },
+  "components": {
+    "cards": "Cardless aesthetic. Flat surfaces (bg-[#FFFFFF]) with 1px border (border-[#E5E4DE]). No default shadow. Use max 8px border-radius.",
+    "buttons": "Solid primary buttons using #2D4A22. Ghost or outline for secondary actions to reduce visual noise. Sharp or 8px radius.",
+    "tables": "Shadcn tables. Minimalist styling, hidden vertical borders, subtle horizontal dividers. Use #F0EFEA for hover state on rows.",
+    "progress_bars": "Low-stimulus. Height: h-2. Background: #E5E4DE. Fill: #3A5A40 for on-track, #D97757 for delayed. Essential for tracking 'entrées permanentes'.",
+    "navigation": "Sidebar or top nav with glassmorphism if sticky (backdrop-blur-xl bg-[#F9F8F6]/80) or solid flat color.",
+    "tabs": "Shadcn Tabs used to switch between SAMA, SA, SC formations. Customize to look like pill buttons or underlined text, removing default boxed background."
+  },
+  "motion_and_interactions": {
+    "hover": "Subtle background shifts (e.g. bg-white to bg-[#F0EFEA]) and opacity changes. transition-colors duration-200 ease-in-out.",
+    "loading": "Use skeleton loaders with pulse animations instead of spinners for a calmer feel.",
+    "focus": "focus:ring-2 focus:ring-[#8DAA91] focus:outline-none"
+  },
+  "accessibility": {
+    "contrast": "Ensure APCA contrast ratios. Text primary against surface bg must exceed 60 Lc.",
+    "testing_attributes": "All interactive elements MUST include data-testid (e.g., data-testid=\"add-learner-button\", data-testid=\"learner-progress-bar\")."
+  },
+  "media": {
+    "icons_library": "lucide-react",
+    "image_urls": [
+      {
+        "category": "empty_state_background",
+        "url": "https://images.unsplash.com/photo-1533090161767-e6ffed986c88?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA1NzR8MHwxfHNlYXJjaHwyfHxtaW5pbWFsJTIwZGVzayUyMHBsYW50fGVufDB8fHx8MTc4MjY1NTM1OXww&ixlib=rb-4.1.0&q=85",
+        "description": "Minimal desk plant. Use for 'No learners found' or 'All caught up' zero-state screens to induce calm."
+      },
+      {
+        "category": "trainer_avatar_placeholder",
+        "url": "https://images.unsplash.com/photo-1571732154690-f6d1c3e5178a?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA1NzV8MHwxfHNlYXJjaHwzfHxwcm9mZXNzaW9uYWwlMjB3b21hbiUyMHRyYWluZXJ8ZW58MHx8fHwxNzgyNjU1MzYwfDA&ixlib=rb-4.1.0&q=85",
+        "description": "Professional woman trainer avatar. Use in the header or profile section."
+      }
+    ]
+  },
+  "instructions_to_main_agent": [
+    "Install lucide-react if not present.",
+    "Implement Shadcn UI for structured components (Tables, Dialogs, Select, Tabs, Progress). DO NOT build advanced interactions from scratch.",
+    "Customize Shadcn components to remove the 'Vercel-look'. Use the specified color palette (#2D4A22 as primary) and strictly stick to 8px border-radius.",
+    "For the 'Positionnement par entrée permanente', create a dual-metric visual in the tables: 'Expected vs Actual' progression. Use the Terracotta warning color (#D97757) if actual < expected.",
+    "Do NOT use pure white for the app background. Use #F9F8F6 to reduce eye strain over long hours.",
+    "Cards and module surfaces use pure white #FFFFFF with a 1px #E5E4DE border.",
+    "Ensure the layout gives a 'Control Room' feel but with calm, organic breathing room.",
+    "Include 'data-testid' on all actionable elements and key data points."
+  ]
+}
