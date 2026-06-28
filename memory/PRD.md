@@ -38,7 +38,7 @@ progression individuelle, gestion des sessions, contenus pédagogiques, et gesti
 ## Modèle de calcul du positionnement
 - `formation.jours_cibles` : nombre de jours de cours pour valider le titre (SAMA 90, SA 75, SC 90 par défaut, éditable).
 - `apprenant.jours_presence` : liste parmi mardi/jeudi (ou autre jour) → 1 ou 2 jours/semaine, propre à chaque apprenante.
-- `jours_suivis` = nombre réel de jours de présence (weekdays cibles) entre date_entree et aujourd'hui.
+- `jours_suivis` = nombre réel de jours de présence (weekdays cibles) entre date_entree et aujourd'hui, **hors jours fériés français (fixes + mobiles : Pâques, Ascension, Pentecôte) et hors fermetures de l'école (17→31 août et 17→31 décembre)**.
 - `pct_attendu` = jours_suivis / jours_cibles ; `etat` = a_jour (écart≥-5) / leger_retard (≥-20) / retard.
 
 ## Backlog / prochaines étapes

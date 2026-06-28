@@ -89,6 +89,7 @@ export default function ApprenantDetail() {
           <Stat label="Écart" value={`${m.ecart > 0 ? "+" : ""}${m.ecart} pts`} highlight={m.etat} />
         </div>
         <div className="mt-5"><DualProgress reel={m.pct_reel} attendu={m.pct_attendu} /></div>
+        <p className="mt-2 text-[11px] text-[#A0A0A0]">Avancement attendu = jours de cours réellement suivis ({m.jours_suivis} j) ÷ objectif ({m.jours_cibles} j). Jours fériés et fermetures de l'école (mi-août, mi-décembre) déduits.</p>
         {data.notes && <p className="mt-5 text-sm text-[#5C5C5C] bg-[#F9F8F6] rounded-lg p-3 border border-[#E5E4DE]"><span className="text-xs uppercase tracking-wide text-[#A0A0A0] block mb-1">Notes</span>{data.notes}</p>}
       </Card>
 

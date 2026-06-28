@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field
 from typing import List, Optional
 import uuid
 from datetime import datetime, timezone, date, timedelta
+from functools import lru_cache
 
 
 ROOT_DIR = Path(__file__).parent
@@ -41,15 +42,64 @@ STATUTS_COMP = {"non_demarre", "en_cours", "acquis"}
 WEEKDAY_MAP = {"lundi": 0, "mardi": 1, "mercredi": 2, "jeudi": 3, "vendredi": 4, "samedi": 5, "dimanche": 6}
 
 
+def _easter(year: int) -> date:
+    """Dimanche de Pâques (algorithme de Meeus/Butcher)."""
+    a = year % 19
+    b = year // 100
+    c = year % 100
+    d = b // 4
+    e = b % 4
+    f = (b + 8) // 25
+    g = (b - f + 1) // 3
+    h = (19 * a + b - d - g + 15) % 30
+    i = c // 4
+    k = c % 4
+    l = (32 + 2 * e + 2 * i - h - k) % 7
+    m = (a + 11 * h + 22 * l) // 451
+    month = (h + l - 7 * m + 114) // 31
+    day = ((h + l - 7 * m + 114) % 31) + 1
+    return date(year, month, day)
+
+
+@lru_cache(maxsize=None)
+def jours_feries_fr(year: int) -> frozenset:
+    """Jours fériés nationaux français (fixes + mobiles)."""
+    paques = _easter(year)
+    return frozenset({
+        date(year, 1, 1),    # Jour de l'an
+        date(year, 5, 1),    # Fête du Travail
+        date(year, 5, 8),    # Victoire 1945
+        date(year, 7, 14),   # Fête nationale
+        date(year, 8, 15),   # Assomption
+        date(year, 11, 1),   # Toussaint
+        date(year, 11, 11),  # Armistice
+        date(year, 12, 25),  # Noël
+        paques + timedelta(days=1),   # Lundi de Pâques
+        paques + timedelta(days=39),  # Ascension
+        paques + timedelta(days=50),  # Lundi de Pentecôte
+    })
+
+
+def est_ferme(d: date) -> bool:
+    """École fermée : jours fériés FR + 15 derniers jours d'août + 15 derniers jours de décembre."""
+    if d in jours_feries_fr(d.year):
+        return True
+    if d.month == 8 and d.day >= 17:
+        return True
+    if d.month == 12 and d.day >= 17:
+        return True
+    return False
+
+
 def count_jours_presence(d_entree: date, d_today: date, jours: list) -> int:
-    """Compte le nombre réel de jours de cours (ex: mardis/jeudis) entre l'entrée et aujourd'hui."""
+    """Compte les jours de cours réellement suivis (jours de présence), hors fermetures et jours fériés."""
     targets = {WEEKDAY_MAP[j] for j in (jours or []) if j in WEEKDAY_MAP}
     if not targets or d_today < d_entree:
         return 0
     count = 0
     cur = d_entree
     while cur <= d_today:
-        if cur.weekday() in targets:
+        if cur.weekday() in targets and not est_ferme(cur):
             count += 1
         cur += timedelta(days=1)
     return count
