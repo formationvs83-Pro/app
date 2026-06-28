@@ -8,7 +8,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import {
-  Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter,
+  Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription,
 } from "@/components/ui/dialog";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
@@ -100,7 +100,7 @@ export default function Formations() {
 
       <Dialog open={fDialog} onOpenChange={setFDialog}>
         <DialogContent className="sm:max-w-md" data-testid="formation-dialog">
-          <DialogHeader><DialogTitle style={{ fontFamily: "Work Sans" }}>{editingF ? "Modifier la formation" : "Nouvelle formation"}</DialogTitle></DialogHeader>
+          <DialogHeader><DialogTitle style={{ fontFamily: "Work Sans" }}>{editingF ? "Modifier la formation" : "Nouvelle formation"}</DialogTitle><DialogDescription className="sr-only">Formulaire formation</DialogDescription></DialogHeader>
           <div className="space-y-4 py-2">
             <div className="grid grid-cols-3 gap-3">
               <div>

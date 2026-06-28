@@ -8,7 +8,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import {
-  Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter,
+  Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription,
 } from "@/components/ui/dialog";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
@@ -168,7 +168,7 @@ export default function Ressources() {
 
       <Dialog open={dialog} onOpenChange={setDialog}>
         <DialogContent className="sm:max-w-lg" data-testid="ressource-dialog">
-          <DialogHeader><DialogTitle style={{ fontFamily: "Work Sans" }}>{editing ? "Modifier la ressource" : "Nouvelle ressource"}</DialogTitle></DialogHeader>
+          <DialogHeader><DialogTitle style={{ fontFamily: "Work Sans" }}>{editing ? "Modifier la ressource" : "Nouvelle ressource"}</DialogTitle><DialogDescription className="sr-only">Formulaire ressource</DialogDescription></DialogHeader>
           <div className="space-y-4 py-2">
             <div>
               <Label className="text-xs">Titre *</Label>

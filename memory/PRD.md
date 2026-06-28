@@ -30,6 +30,10 @@ progression individuelle, gestion des sessions, contenus pédagogiques, et gesti
 - ✅ Formations & Référentiels : CRUD formations (onglets), édition blocs + compétences inline, couleur, **objectif en jours de formation (jours_cibles)**.
 - ✅ Planning : **vue calendrier mensuelle** (jours fériés/fermetures grisés et marqués) + vue liste ; CRUD séances ; **rattachement d'apprenantes** à chaque séance ; **génération automatique de séances récurrentes** (mardi/jeudi ou autres jours) qui saute les fériés/fermetures sans doublon.
 - ✅ **Export PDF du bilan de positionnement** par apprenante (reportlab) : identité, rythme, métriques (réel/attendu/écart, jours suivis/cibles) et référentiel détaillé avec statut par compétence.
+- ✅ **Liens Google Drive** : par formation (dossier des supports) et par ressource ; affichés sur la fiche apprenante (carte « Espace de travail ») pour que chacune retrouve quoi travailler.
+- ✅ **Absences individuelles** (stage, congés) par apprenante : déduites des jours de cours suivis (en plus des fériés/fermetures).
+- ✅ Tableau de bord : section « Apprenantes & dates de formation » (début → fin + état d'avancement).
+- ✅ **Données réelles saisies** : 11 apprenantes (SAMA/SA/SC) avec dates/rythmes ; 4 fins de parcours en révision (100 % acquis).
 - ✅ Ressources : CRUD supports (cours/exercice/quiz/document/lien), filtres type/formation, **liaison ressource ↔ compétence**.
 - ✅ Recommandation automatique : panneau « Supports recommandés à travailler » sur la fiche apprenant (supports liés aux compétences non acquises).
 - ✅ **Rythme par apprenante** : jours de présence configurables (Lun→Ven, défaut Mar+Jeu). SAMA = mardi+jeudi ; SA/SC variables selon la direction de l'école. Le positionnement attendu = nombre réel de jours de cours suivis (vrais mardis/jeudis écoulés) ÷ jours_cibles.

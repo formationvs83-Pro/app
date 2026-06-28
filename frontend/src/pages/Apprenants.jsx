@@ -8,7 +8,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
-  Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogTrigger,
+  Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogTrigger, DialogDescription,
 } from "@/components/ui/dialog";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
@@ -241,6 +241,7 @@ export default function Apprenants() {
         <DialogContent className="sm:max-w-lg" data-testid="learner-dialog">
           <DialogHeader>
             <DialogTitle style={{ fontFamily: "Work Sans" }}>{editing ? "Modifier l'apprenant" : "Nouvel apprenant"}</DialogTitle>
+            <DialogDescription className="sr-only">Formulaire apprenant</DialogDescription>
           </DialogHeader>
           <div className="grid grid-cols-2 gap-4 py-2">
             <div>
