@@ -61,6 +61,7 @@ class Formation(BaseModel):
     intitule: str
     description: Optional[str] = ""
     duree_mois: int = 12
+    jours_cibles: int = 90
     couleur: Optional[str] = "#2D4A22"
     blocs: List[Bloc] = []
     created_at: str = Field(default_factory=now_iso)
@@ -71,6 +72,7 @@ class FormationCreate(BaseModel):
     intitule: str
     description: Optional[str] = ""
     duree_mois: int = 12
+    jours_cibles: int = 90
     couleur: Optional[str] = "#2D4A22"
 
 
@@ -79,6 +81,7 @@ class FormationUpdate(BaseModel):
     intitule: Optional[str] = None
     description: Optional[str] = None
     duree_mois: Optional[int] = None
+    jours_cibles: Optional[int] = None
     couleur: Optional[str] = None
     blocs: Optional[List[Bloc]] = None
 
@@ -92,6 +95,7 @@ class Apprenant(BaseModel):
     formation_id: str
     date_entree: str  # ISO date YYYY-MM-DD
     date_sortie_prevue: Optional[str] = None
+    jours_par_semaine: int = 2  # 1 ou 2
     statut: str = "actif"  # actif | termine | abandon | suspendu
     notes: Optional[str] = ""
     progression: dict = {}  # competence_id -> {statut, date_maj}
@@ -106,6 +110,7 @@ class ApprenantCreate(BaseModel):
     formation_id: str
     date_entree: str
     date_sortie_prevue: Optional[str] = None
+    jours_par_semaine: int = 2
     statut: str = "actif"
     notes: Optional[str] = ""
 
@@ -118,6 +123,7 @@ class ApprenantUpdate(BaseModel):
     formation_id: Optional[str] = None
     date_entree: Optional[str] = None
     date_sortie_prevue: Optional[str] = None
+    jours_par_semaine: Optional[int] = None
     statut: Optional[str] = None
     notes: Optional[str] = None
 
@@ -203,14 +209,17 @@ def compute_metrics(apprenant: dict, formation: Optional[dict]) -> dict:
     pct_reel = round((acquis / total) * 100) if total else 0
 
     d_entree = parse_date(apprenant.get("date_entree"))
-    duree_mois = (formation.get("duree_mois") if formation else 12) or 12
-    total_days = duree_mois * 30.4
+    jours_cibles = (formation.get("jours_cibles") if formation else 90) or 90
+    jps = apprenant.get("jours_par_semaine") or 2
     pct_attendu = 0
     jours_ecoules = 0
+    jours_suivis = 0
     if d_entree:
-        jours_ecoules = (date.today() - d_entree).days
-        if total_days > 0:
-            pct_attendu = max(0, min(100, round((jours_ecoules / total_days) * 100)))
+        jours_ecoules = max(0, (date.today() - d_entree).days)
+        semaines = jours_ecoules / 7
+        jours_suivis = round(semaines * jps)
+        if jours_cibles > 0:
+            pct_attendu = max(0, min(100, round((jours_suivis / jours_cibles) * 100)))
 
     ecart = pct_reel - pct_attendu
     if ecart >= -5:
@@ -229,6 +238,9 @@ def compute_metrics(apprenant: dict, formation: Optional[dict]) -> dict:
         "ecart": ecart,
         "etat": etat,
         "jours_ecoules": jours_ecoules,
+        "jours_suivis": jours_suivis,
+        "jours_par_semaine": jps,
+        "jours_cibles": jours_cibles,
     }
 
 
@@ -628,7 +640,7 @@ async def seed():
             code="SAMA",
             intitule="Secrétaire Assistant Médico-Administratif",
             description="Titre professionnel de niveau 4 (Bac).",
-            duree_mois=12, couleur="#2D4A22",
+            duree_mois=12, jours_cibles=90, couleur="#2D4A22",
             blocs=[
                 Bloc(titre="Assister une équipe dans la communication des informations et l'organisation des activités",
                      code="CCP1", ordre=0, competences=[
@@ -656,7 +668,7 @@ async def seed():
             code="SA",
             intitule="Secrétaire Assistant(e)",
             description="Titre professionnel de niveau 4 (Bac).",
-            duree_mois=10, couleur="#4A6FA5",
+            duree_mois=10, jours_cibles=75, couleur="#4A6FA5",
             blocs=[
                 Bloc(titre="Assister une équipe dans la communication des informations et l'organisation des activités",
                      code="CCP1", ordre=0, competences=[
