@@ -594,6 +594,64 @@ async def create_session(payload: SessionCreate):
     return s
 
 
+class GenererSessions(BaseModel):
+    titre: str
+    type: Optional[str] = "cours"
+    formation_id: Optional[str] = None
+    lieu: Optional[str] = ""
+    heure_debut: Optional[str] = ""
+    heure_fin: Optional[str] = ""
+    jours: List[str] = ["mardi", "jeudi"]
+    date_debut: str
+    date_fin: str
+    exclure_feries_fermetures: bool = True
+
+
+@api_router.post("/sessions/generer")
+async def generer_sessions(payload: GenererSessions):
+    d1 = parse_date(payload.date_debut)
+    d2 = parse_date(payload.date_fin)
+    if not d1 or not d2 or d2 < d1:
+        raise HTTPException(400, "Plage de dates invalide")
+    if (d2 - d1).days > 800:
+        raise HTTPException(400, "Plage trop large (max ~2 ans)")
+    targets = {WEEKDAY_MAP[j] for j in payload.jours if j in WEEKDAY_MAP}
+    if not targets:
+        raise HTTPException(400, "Sélectionnez au moins un jour")
+
+    existing = await db.sessions.find({}).to_list(5000)
+    existing_keys = {(clean(s).get("date"), s.get("titre"), s.get("formation_id")) for s in existing}
+
+    created = 0
+    skipped_existing = 0
+    skipped_closed = 0
+    to_insert = []
+    cur = d1
+    while cur <= d2:
+        if cur.weekday() in targets:
+            if payload.exclure_feries_fermetures and est_ferme(cur):
+                skipped_closed += 1
+            else:
+                key = (cur.isoformat(), payload.titre, payload.formation_id)
+                if key in existing_keys:
+                    skipped_existing += 1
+                else:
+                    s = Session(
+                        titre=payload.titre, type=payload.type, formation_id=payload.formation_id,
+                        lieu=payload.lieu, heure_debut=payload.heure_debut, heure_fin=payload.heure_fin,
+                        date=cur.isoformat(),
+                    )
+                    to_insert.append(s.model_dump())
+                    existing_keys.add(key)
+                    created += 1
+        cur += timedelta(days=1)
+
+    if to_insert:
+        await db.sessions.insert_many(to_insert)
+
+    return {"created": created, "skipped_existing": skipped_existing, "skipped_closed": skipped_closed}
+
+
 @api_router.put("/sessions/{session_id}", response_model=Session)
 async def update_session(session_id: str, payload: SessionCreate):
     doc = await db.sessions.find_one({"id": session_id})

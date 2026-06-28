@@ -14,7 +14,7 @@ import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
-import { Plus, MapPin, Clock, Trash2, Pencil, CalendarDays } from "lucide-react";
+import { Plus, MapPin, Clock, Trash2, Pencil, CalendarDays, Repeat } from "lucide-react";
 import { toast } from "sonner";
 
 const TYPE_META = {
@@ -24,7 +24,20 @@ const TYPE_META = {
   accompagnement: { label: "Accompagnement", color: "#B45309", bg: "#FBF0E0" },
 };
 
+const JOURS = [
+  { key: "lundi", label: "Lun" },
+  { key: "mardi", label: "Mar" },
+  { key: "mercredi", label: "Mer" },
+  { key: "jeudi", label: "Jeu" },
+  { key: "vendredi", label: "Ven" },
+];
+
 const empty = { titre: "", formation_id: "none", date: "", heure_debut: "", heure_fin: "", lieu: "", type: "cours", notes: "" };
+
+function isoToday() { return new Date().toISOString().slice(0, 10); }
+function isoPlusMonths(n) { const d = new Date(); d.setMonth(d.getMonth() + n); return d.toISOString().slice(0, 10); }
+
+const emptyGen = { titre: "Séance", type: "cours", formation_id: "none", lieu: "", heure_debut: "09:00", heure_fin: "16:30", jours: ["mardi", "jeudi"], date_debut: "", date_fin: "" };
 
 export default function Planning() {
   const [sessions, setSessions] = useState([]);
@@ -33,6 +46,9 @@ export default function Planning() {
   const [dialog, setDialog] = useState(false);
   const [editing, setEditing] = useState(null);
   const [form, setForm] = useState(empty);
+  const [genOpen, setGenOpen] = useState(false);
+  const [gen, setGen] = useState(emptyGen);
+  const [generating, setGenerating] = useState(false);
 
   const load = async () => {
     setLoading(true);
@@ -54,6 +70,30 @@ export default function Planning() {
     setDialog(false); load();
   };
   const remove = async (s) => { await api.deleteSession(s.id); toast.success("Séance supprimée."); load(); };
+
+  const openGen = () => { setGen({ ...emptyGen, date_debut: isoToday(), date_fin: isoPlusMonths(3) }); setGenOpen(true); };
+  const toggleGenJour = (key) => {
+    setGen((g) => {
+      const has = g.jours.includes(key);
+      const next = has ? g.jours.filter((j) => j !== key) : [...g.jours, key];
+      return { ...g, jours: JOURS.filter((d) => next.includes(d.key)).map((d) => d.key) };
+    });
+  };
+  const runGen = async () => {
+    if (!gen.titre || !gen.date_debut || !gen.date_fin) { toast.error("Titre et dates requis."); return; }
+    if (gen.jours.length === 0) { toast.error("Sélectionnez au moins un jour."); return; }
+    setGenerating(true);
+    try {
+      const payload = { ...gen, formation_id: gen.formation_id === "none" ? null : gen.formation_id };
+      const res = await api.genererSessions(payload);
+      toast.success(`${res.created} séance(s) créée(s) · ${res.skipped_closed} jour(s) fériés/fermés ignorés · ${res.skipped_existing} déjà présent(s).`);
+      setGenOpen(false); load();
+    } catch (e) {
+      toast.error(e?.response?.data?.detail || "Erreur lors de la génération.");
+    } finally {
+      setGenerating(false);
+    }
+  };
 
   const today = new Date().toISOString().slice(0, 10);
   const upcoming = sessions.filter((s) => s.date >= today);
@@ -98,6 +138,9 @@ export default function Planning() {
   return (
     <div data-testid="planning-page">
       <PageHeader title="Planning" subtitle="Organisez vos séances : cours, ateliers, évaluations et accompagnements individuels.">
+        <Button data-testid="generate-sessions-button" onClick={openGen} variant="outline" className="rounded-lg border-[#2D4A22] text-[#2D4A22] hover:bg-[#E8F0E9]">
+          <Repeat className="h-4 w-4 mr-2" /> Générer (Mar/Jeu)
+        </Button>
         <Button data-testid="add-session-button" onClick={openCreate} className="bg-[#2D4A22] hover:bg-[#1F3317] text-white rounded-lg">
           <Plus className="h-4 w-4 mr-2" /> Nouvelle séance
         </Button>
@@ -178,6 +221,86 @@ export default function Planning() {
           <DialogFooter>
             <Button variant="outline" onClick={() => setDialog(false)} className="rounded-lg">Annuler</Button>
             <Button onClick={save} className="bg-[#2D4A22] hover:bg-[#1F3317] text-white rounded-lg" data-testid="save-session-button">Enregistrer</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={genOpen} onOpenChange={setGenOpen}>
+        <DialogContent className="sm:max-w-lg" data-testid="generate-dialog">
+          <DialogHeader>
+            <DialogTitle style={{ fontFamily: "Work Sans" }}>Générer des séances récurrentes</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4 py-2">
+            <div>
+              <Label className="text-xs">Jours de la semaine</Label>
+              <div className="mt-1.5 flex gap-2" data-testid="gen-jours">
+                {JOURS.map((d) => {
+                  const active = gen.jours.includes(d.key);
+                  return (
+                    <button key={d.key} type="button" onClick={() => toggleGenJour(d.key)} data-testid={`gen-jour-${d.key}`}
+                      className={`flex-1 rounded-lg border px-2 py-2 text-xs font-medium transition-colors ${active ? "bg-[#2D4A22] text-white border-[#2D4A22]" : "bg-white text-[#5C5C5C] border-[#E5E4DE] hover:bg-[#F0EFEA]"}`}>
+                      {d.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <Label className="text-xs">À partir du *</Label>
+                <Input data-testid="gen-debut" type="date" value={gen.date_debut} onChange={(e) => setGen({ ...gen, date_debut: e.target.value })} className="mt-1.5 border-[#E5E4DE]" />
+              </div>
+              <div>
+                <Label className="text-xs">Jusqu'au *</Label>
+                <Input data-testid="gen-fin" type="date" value={gen.date_fin} onChange={(e) => setGen({ ...gen, date_fin: e.target.value })} className="mt-1.5 border-[#E5E4DE]" />
+              </div>
+            </div>
+            <div>
+              <Label className="text-xs">Titre des séances *</Label>
+              <Input data-testid="gen-titre" value={gen.titre} onChange={(e) => setGen({ ...gen, titre: e.target.value })} className="mt-1.5 border-[#E5E4DE]" />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <Label className="text-xs">Type</Label>
+                <Select value={gen.type} onValueChange={(v) => setGen({ ...gen, type: v })}>
+                  <SelectTrigger className="mt-1.5 border-[#E5E4DE]" data-testid="gen-type"><SelectValue /></SelectTrigger>
+                  <SelectContent>{Object.entries(TYPE_META).map(([k, v]) => <SelectItem key={k} value={k}>{v.label}</SelectItem>)}</SelectContent>
+                </Select>
+              </div>
+              <div>
+                <Label className="text-xs">Formation</Label>
+                <Select value={gen.formation_id} onValueChange={(v) => setGen({ ...gen, formation_id: v })}>
+                  <SelectTrigger className="mt-1.5 border-[#E5E4DE]" data-testid="gen-formation"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="none">Toutes / non spécifié</SelectItem>
+                    {formations.map((f) => <SelectItem key={f.id} value={f.id}>{f.code}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+            <div className="grid grid-cols-3 gap-3">
+              <div>
+                <Label className="text-xs">Début</Label>
+                <Input data-testid="gen-heure-debut" type="time" value={gen.heure_debut} onChange={(e) => setGen({ ...gen, heure_debut: e.target.value })} className="mt-1.5 border-[#E5E4DE]" />
+              </div>
+              <div>
+                <Label className="text-xs">Fin</Label>
+                <Input data-testid="gen-heure-fin" type="time" value={gen.heure_fin} onChange={(e) => setGen({ ...gen, heure_fin: e.target.value })} className="mt-1.5 border-[#E5E4DE]" />
+              </div>
+              <div>
+                <Label className="text-xs">Lieu</Label>
+                <Input data-testid="gen-lieu" value={gen.lieu} onChange={(e) => setGen({ ...gen, lieu: e.target.value })} className="mt-1.5 border-[#E5E4DE]" />
+              </div>
+            </div>
+            <p className="text-[11px] text-[#7A4E13] bg-[#FBF7EE] border border-[#EFE7D6] rounded-lg p-2.5">
+              Les jours fériés français et les fermetures de l'école (17→31 août, 17→31 décembre) sont automatiquement ignorés. Les séances déjà existantes (même date/titre) ne sont pas dupliquées.
+            </p>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setGenOpen(false)} className="rounded-lg">Annuler</Button>
+            <Button onClick={runGen} disabled={generating} className="bg-[#2D4A22] hover:bg-[#1F3317] text-white rounded-lg" data-testid="confirm-generate-button">
+              {generating ? "Génération…" : "Générer les séances"}
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

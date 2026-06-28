@@ -35,6 +35,7 @@ export const api = {
   // sessions
   listSessions: () => client.get("/sessions").then((r) => r.data),
   createSession: (d) => client.post("/sessions", d).then((r) => r.data),
+  genererSessions: (d) => client.post("/sessions/generer", d).then((r) => r.data),
   updateSession: (id, d) => client.put(`/sessions/${id}`, d).then((r) => r.data),
   deleteSession: (id) => client.delete(`/sessions/${id}`).then((r) => r.data),
 
