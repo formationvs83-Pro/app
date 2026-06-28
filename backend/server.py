@@ -448,6 +448,52 @@ async def update_progression(apprenant_id: str, payload: ProgressionUpdate):
     return await enrich_apprenant(doc)
 
 
+@api_router.get("/apprenants/{apprenant_id}/recommandations")
+async def recommandations(apprenant_id: str):
+    """Supports à travailler : ressources liées aux compétences non encore acquises."""
+    doc = await db.apprenants.find_one({"id": apprenant_id})
+    if not doc:
+        raise HTTPException(404, "Apprenant introuvable")
+    doc = clean(doc)
+    formation = await db.formations.find_one({"id": doc.get("formation_id")})
+    if not formation:
+        return {"competences": [], "total_supports": 0}
+    formation = clean(formation)
+    prog = doc.get("progression", {})
+
+    ressources = [clean(r) for r in await db.ressources.find().to_list(2000)]
+    by_comp = {}
+    by_bloc = {}
+    for r in ressources:
+        if r.get("competence_id"):
+            by_comp.setdefault(r["competence_id"], []).append(r)
+        elif r.get("bloc_id"):
+            by_bloc.setdefault(r["bloc_id"], []).append(r)
+
+    rang = {"en_cours": 0, "non_demarre": 1}  # en cours prioritaire
+    items = []
+    for bloc in formation.get("blocs", []):
+        for comp in bloc.get("competences", []):
+            statut = prog.get(comp["id"], {}).get("statut", "non_demarre")
+            if statut == "acquis":
+                continue
+            supports = list(by_comp.get(comp["id"], [])) + list(by_bloc.get(bloc["id"], []))
+            if not supports:
+                continue
+            items.append({
+                "competence_id": comp["id"],
+                "competence_titre": comp["titre"],
+                "competence_code": comp.get("code", ""),
+                "bloc_code": bloc.get("code", ""),
+                "bloc_titre": bloc.get("titre", ""),
+                "statut": statut,
+                "ressources": supports,
+            })
+    items.sort(key=lambda x: rang.get(x["statut"], 2))
+    total = sum(len(i["ressources"]) for i in items)
+    return {"competences": items, "total_supports": total}
+
+
 # ----------------------------- Routes: Sessions -----------------------------
 @api_router.get("/sessions", response_model=List[Session])
 async def list_sessions():

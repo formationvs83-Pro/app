@@ -30,6 +30,7 @@ export const api = {
   updateApprenant: (id, d) => client.put(`/apprenants/${id}`, d).then((r) => r.data),
   deleteApprenant: (id) => client.delete(`/apprenants/${id}`).then((r) => r.data),
   setProgression: (id, d) => client.put(`/apprenants/${id}/progression`, d).then((r) => r.data),
+  getRecommandations: (id) => client.get(`/apprenants/${id}/recommandations`).then((r) => r.data),
 
   // sessions
   listSessions: () => client.get("/sessions").then((r) => r.data),

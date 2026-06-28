@@ -87,8 +87,8 @@ export function EmptyState({ title, message, action }) {
   );
 }
 
-export function Card({ children, className = "" }) {
+export function Card({ children, className = "", ...rest }) {
   return (
-    <div className={`bg-white border border-[#E5E4DE] rounded-[8px] ${className}`}>{children}</div>
+    <div className={`bg-white border border-[#E5E4DE] rounded-[8px] ${className}`} {...rest}>{children}</div>
   );
 }

@@ -1,0 +1,35 @@
+{
+  "summary": "Iteration 2 focused on the new ressources<->compétences linking + GET /api/apprenants/{id}/recommandations feature. Backend: 6/6 new pytest tests passing covering competence-linked ressource → recommandé tant que non acquis, marking acquis fait disparaître + total_supports diminue, bloc-only ressource s'applique à toutes les compétences non acquises du bloc, tri en_cours avant non_demarre, jamais d'acquis dans recommandations, 404 pour apprenant inconnu. Frontend: dialog Ressources affiche le sélecteur 'Compétence associée' (data-testid='ressource-competence') uniquement APRÈS sélection d'une formation; création d'une ressource liée à C1.3 SAMA + carte ressource affiche correctement le libellé compétence (icône Target). Panneau 'Supports recommandés à travailler' (data-testid='recommandations-panel') s'affiche pour Sofia Petit (SAMA, 0%) avec 3 supports pour 3 compétences; cliquer set-acquis fait disparaître la compétence du panneau et diminue le total. Un bug de propagation de data-testid sur le composant <Card> a été trouvé et corrigé.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "Card (common.jsx)", "issue": "Card ne forwardait pas data-testid ni autres props HTML, donc data-testid='recommandations-panel', data-testid='bloc-{id}' et toutes les cartes Stat/Detail/Apprenants n'avaient pas leurs testid dans le DOM rendu. Corrigé en spreadant {...rest} sur le div.", "selector": "[data-testid='recommandations-panel']", "priority": "MEDIUM"}
+    ],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_recommandations.py",
+    "/app/test_reports/pytest/reco_results.xml"
+  ],
+  "action_items": [
+    "Aucun action item bloquant. Le fix Card a été appliqué par l'agent de test (forward des props). Le main agent peut auditer ce changement et étendre éventuellement le pattern à d'autres composants 'common' (PageHeader, Stat) si du data-testid n'apparait pas dans le DOM."
+  ],
+  "critical_code_review_comments": [
+    "common.jsx: Card recevait <Card data-testid=...> mais ne forwardait pas les props -> impact silencieux sur testabilité (testids invisibles). Corrigé via {...rest}.",
+    "server.py recommandations(): charge toutes les ressources (find().to_list(2000)) à chaque appel. Pour scaling, filtrer par formation_id et indexer competence_id/bloc_id.",
+    "Le dialog Ressources permet de choisir 'Compétence associée' mais sans permettre de choisir uniquement un bloc; le backend supporte pourtant bloc_id sans competence_id (testé OK). Envisager un sélecteur 'Bloc associé' séparé pour exposer ce cas à l'utilisateur.",
+    "Sur le panneau recommandations, slice(0,6) limite l'affichage côté front sans message 'voir plus' -> si un apprenant a >6 compétences avec ressources, certaines sont muettes."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_recommandations.py",
+    "/app/frontend/src/components/common.jsx"
+  ],
+  "success_rate": {"backend": "100%", "frontend": "100%"},
+  "test_credentials": "Aucune (pas d'auth).",
+  "seed_data_creation": "Tests backend créent des apprenants TEST_Reco et ressources TEST_* puis cleanup automatique via fixtures. Une ressource frontend TEST_FE_Reco_Quiz a été créée puis supprimée via API DELETE.",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "Le composant <Card> de /app/frontend/src/components/common.jsx forward maintenant tous les props (spread {...rest}). Si le main agent ajoute un data-testid sur une <Card>, il sera bien visible dans le DOM. Les tests backend recommandations vivent dans /app/backend/tests/test_recommandations.py (6 tests, ~2s, idempotents avec cleanup). Astuce Playwright: pour le panneau recommandations, attendre ~2.5s après navigation car loadReco() est appelé séparément et n'est pas await dans le useEffect initial.",
+  "rca of the issue": "Card ({children, className}) only destructurait deux props -> data-testid passé silencieusement ignoré. React n'émet pas de warning car les attributs non standards sont juste droppés sur les composants fonctionnels. Fix: ...rest spread."
+}
