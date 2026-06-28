@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { api, formatDateFr } from "@/lib/api";
+import { presenceLabel } from "@/pages/Apprenants";
 import { Card, EtatBadge, StatutBadge, FormationPill, DualProgress } from "@/components/common";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -76,7 +77,7 @@ export default function ApprenantDetail() {
             <div className="flex items-center gap-4 mt-2 text-xs text-[#7C7C7C] flex-wrap">
               {data.email && <span className="flex items-center gap-1.5"><Mail className="h-3.5 w-3.5" />{data.email}</span>}
               {data.telephone && <span className="flex items-center gap-1.5"><Phone className="h-3.5 w-3.5" />{data.telephone}</span>}
-              <span className="flex items-center gap-1.5"><CalendarDays className="h-3.5 w-3.5" />Entré le {formatDateFr(data.date_entree)} · {m.jours_ecoules} jours</span>
+              <span className="flex items-center gap-1.5"><CalendarDays className="h-3.5 w-3.5" />Entré le {formatDateFr(data.date_entree)} · {presenceLabel(data.jours_presence && data.jours_presence.length ? data.jours_presence : m.jours_presence)} · {m.jours_suivis} jours de cours suivis</span>
             </div>
           </div>
         </div>

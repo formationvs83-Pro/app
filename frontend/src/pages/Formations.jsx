@@ -22,7 +22,7 @@ export default function Formations() {
   const [loading, setLoading] = useState(true);
   const [active, setActive] = useState("");
   const [fDialog, setFDialog] = useState(false);
-  const [fForm, setFForm] = useState({ code: "", intitule: "", description: "", duree_mois: 12, couleur: "#2D4A22" });
+  const [fForm, setFForm] = useState({ code: "", intitule: "", description: "", jours_cibles: 90, couleur: "#2D4A22" });
   const [editingF, setEditingF] = useState(null);
 
   const load = async () => {
@@ -48,12 +48,12 @@ export default function Formations() {
     load();
   };
 
-  const openCreateF = () => { setEditingF(null); setFForm({ code: "", intitule: "", description: "", duree_mois: 12, couleur: "#2D4A22" }); setFDialog(true); };
-  const openEditF = (f) => { setEditingF(f); setFForm({ code: f.code, intitule: f.intitule, description: f.description || "", duree_mois: f.duree_mois, couleur: f.couleur || "#2D4A22" }); setFDialog(true); };
+  const openCreateF = () => { setEditingF(null); setFForm({ code: "", intitule: "", description: "", jours_cibles: 90, couleur: "#2D4A22" }); setFDialog(true); };
+  const openEditF = (f) => { setEditingF(f); setFForm({ code: f.code, intitule: f.intitule, description: f.description || "", jours_cibles: f.jours_cibles ?? 90, couleur: f.couleur || "#2D4A22" }); setFDialog(true); };
 
   const saveF = async () => {
     if (!fForm.code || !fForm.intitule) { toast.error("Code et intitulé requis."); return; }
-    const payload = { ...fForm, duree_mois: Number(fForm.duree_mois) || 12 };
+    const payload = { ...fForm, jours_cibles: Number(fForm.jours_cibles) || 90 };
     let res;
     if (editingF) { res = await api.updateFormation(editingF.id, payload); toast.success("Formation mise à jour."); }
     else { res = await api.createFormation(payload); toast.success("Formation créée."); }
@@ -117,9 +117,9 @@ export default function Formations() {
               <Input data-testid="formation-intitule" value={fForm.intitule} onChange={(e) => setFForm({ ...fForm, intitule: e.target.value })} className="mt-1.5 border-[#E5E4DE]" />
             </div>
             <div>
-              <Label className="text-xs">Durée prévue (mois)</Label>
-              <Input data-testid="formation-duree" type="number" value={fForm.duree_mois} onChange={(e) => setFForm({ ...fForm, duree_mois: e.target.value })} className="mt-1.5 border-[#E5E4DE]" />
-              <p className="text-[11px] text-[#A0A0A0] mt-1">Sert au calcul de l'avancement attendu (positionnement).</p>
+              <Label className="text-xs">Objectif (jours de formation)</Label>
+              <Input data-testid="formation-duree" type="number" value={fForm.jours_cibles} onChange={(e) => setFForm({ ...fForm, jours_cibles: e.target.value })} className="mt-1.5 border-[#E5E4DE]" />
+              <p className="text-[11px] text-[#A0A0A0] mt-1">Nombre de jours de cours pour valider le titre. Sert au calcul de l'avancement attendu selon le rythme (mardi/jeudi) de chaque apprenante.</p>
             </div>
             <div>
               <Label className="text-xs">Description</Label>
@@ -159,7 +159,7 @@ function FormationEditor({ formation, onChange, onEditFormation, onDeleteFormati
             <p className="text-sm text-[#7C7C7C] mt-1">{formation.description || "Aucune description."}</p>
             <div className="flex items-center gap-4 mt-3 text-xs text-[#7C7C7C]">
               <span className="flex items-center gap-1.5"><Layers className="h-3.5 w-3.5" />{formation.blocs.length} bloc(s) · {totalComp} compétence(s)</span>
-              <span>Durée : {formation.duree_mois} mois</span>
+              <span>Objectif : {formation.jours_cibles ?? 90} jours de formation</span>
             </div>
           </div>
           <div className="flex items-center gap-1 shrink-0">

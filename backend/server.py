@@ -8,7 +8,7 @@ from pathlib import Path
 from pydantic import BaseModel, Field
 from typing import List, Optional
 import uuid
-from datetime import datetime, timezone, date
+from datetime import datetime, timezone, date, timedelta
 
 
 ROOT_DIR = Path(__file__).parent
@@ -37,6 +37,22 @@ def clean(doc: dict) -> dict:
 
 
 STATUTS_COMP = {"non_demarre", "en_cours", "acquis"}
+
+WEEKDAY_MAP = {"lundi": 0, "mardi": 1, "mercredi": 2, "jeudi": 3, "vendredi": 4, "samedi": 5, "dimanche": 6}
+
+
+def count_jours_presence(d_entree: date, d_today: date, jours: list) -> int:
+    """Compte le nombre réel de jours de cours (ex: mardis/jeudis) entre l'entrée et aujourd'hui."""
+    targets = {WEEKDAY_MAP[j] for j in (jours or []) if j in WEEKDAY_MAP}
+    if not targets or d_today < d_entree:
+        return 0
+    count = 0
+    cur = d_entree
+    while cur <= d_today:
+        if cur.weekday() in targets:
+            count += 1
+        cur += timedelta(days=1)
+    return count
 
 
 # ----------------------------- Models -----------------------------
@@ -95,7 +111,8 @@ class Apprenant(BaseModel):
     formation_id: str
     date_entree: str  # ISO date YYYY-MM-DD
     date_sortie_prevue: Optional[str] = None
-    jours_par_semaine: int = 2  # 1 ou 2
+    jours_par_semaine: int = 2  # déduit de jours_presence
+    jours_presence: List[str] = ["mardi", "jeudi"]  # parmi mardi / jeudi
     statut: str = "actif"  # actif | termine | abandon | suspendu
     notes: Optional[str] = ""
     progression: dict = {}  # competence_id -> {statut, date_maj}
@@ -110,7 +127,7 @@ class ApprenantCreate(BaseModel):
     formation_id: str
     date_entree: str
     date_sortie_prevue: Optional[str] = None
-    jours_par_semaine: int = 2
+    jours_presence: List[str] = ["mardi", "jeudi"]
     statut: str = "actif"
     notes: Optional[str] = ""
 
@@ -123,7 +140,7 @@ class ApprenantUpdate(BaseModel):
     formation_id: Optional[str] = None
     date_entree: Optional[str] = None
     date_sortie_prevue: Optional[str] = None
-    jours_par_semaine: Optional[int] = None
+    jours_presence: Optional[List[str]] = None
     statut: Optional[str] = None
     notes: Optional[str] = None
 
@@ -210,14 +227,19 @@ def compute_metrics(apprenant: dict, formation: Optional[dict]) -> dict:
 
     d_entree = parse_date(apprenant.get("date_entree"))
     jours_cibles = (formation.get("jours_cibles") if formation else 90) or 90
-    jps = apprenant.get("jours_par_semaine") or 2
+    jours_presence = apprenant.get("jours_presence")
+    if not jours_presence:
+        # rétro-compatibilité : déduit du nb de jours/semaine si présent, sinon mardi+jeudi
+        jpw = apprenant.get("jours_par_semaine")
+        jours_presence = ["mardi"] if jpw == 1 else ["mardi", "jeudi"]
+    jps = len(jours_presence)
     pct_attendu = 0
     jours_ecoules = 0
     jours_suivis = 0
     if d_entree:
-        jours_ecoules = max(0, (date.today() - d_entree).days)
-        semaines = jours_ecoules / 7
-        jours_suivis = round(semaines * jps)
+        today = date.today()
+        jours_ecoules = max(0, (today - d_entree).days)
+        jours_suivis = count_jours_presence(d_entree, today, jours_presence)
         if jours_cibles > 0:
             pct_attendu = max(0, min(100, round((jours_suivis / jours_cibles) * 100)))
 
@@ -240,6 +262,7 @@ def compute_metrics(apprenant: dict, formation: Optional[dict]) -> dict:
         "jours_ecoules": jours_ecoules,
         "jours_suivis": jours_suivis,
         "jours_par_semaine": jps,
+        "jours_presence": jours_presence,
         "jours_cibles": jours_cibles,
     }
 

@@ -18,7 +18,21 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Plus, Search, ChevronRight, Trash2, Pencil } from "lucide-react";
 import { toast } from "sonner";
 
-const empty = { nom: "", prenom: "", email: "", telephone: "", formation_id: "", date_entree: "", date_sortie_prevue: "", statut: "actif", notes: "" };
+const empty = { nom: "", prenom: "", email: "", telephone: "", formation_id: "", date_entree: "", date_sortie_prevue: "", jours_presence: ["mardi", "jeudi"], statut: "actif", notes: "" };
+
+const JOURS = [
+  { key: "lundi", label: "Lun" },
+  { key: "mardi", label: "Mar" },
+  { key: "mercredi", label: "Mer" },
+  { key: "jeudi", label: "Jeu" },
+  { key: "vendredi", label: "Ven" },
+];
+
+export function presenceLabel(jours) {
+  if (!jours || jours.length === 0) return "—";
+  const map = { lundi: "Lun", mardi: "Mar", mercredi: "Mer", jeudi: "Jeu", vendredi: "Ven" };
+  return jours.map((j) => map[j] || j).join(" · ");
+}
 
 export default function Apprenants() {
   const [apprenants, setApprenants] = useState([]);
@@ -55,14 +69,29 @@ export default function Apprenants() {
     setForm({
       nom: a.nom, prenom: a.prenom, email: a.email || "", telephone: a.telephone || "",
       formation_id: a.formation_id, date_entree: (a.date_entree || "").slice(0, 10),
-      date_sortie_prevue: (a.date_sortie_prevue || "").slice(0, 10), statut: a.statut, notes: a.notes || "",
+      date_sortie_prevue: (a.date_sortie_prevue || "").slice(0, 10),
+      jours_presence: a.jours_presence && a.jours_presence.length ? a.jours_presence : ["mardi", "jeudi"],
+      statut: a.statut, notes: a.notes || "",
     });
     setDialogOpen(true);
+  };
+
+  const toggleJour = (key) => {
+    setForm((f) => {
+      const has = f.jours_presence.includes(key);
+      const next = has ? f.jours_presence.filter((j) => j !== key) : [...f.jours_presence, key];
+      const ordered = JOURS.filter((d) => next.includes(d.key)).map((d) => d.key);
+      return { ...f, jours_presence: ordered };
+    });
   };
 
   const save = async () => {
     if (!form.nom || !form.prenom || !form.formation_id || !form.date_entree) {
       toast.error("Nom, prénom, formation et date d'entrée sont requis.");
+      return;
+    }
+    if (!form.jours_presence || form.jours_presence.length === 0) {
+      toast.error("Sélectionnez au moins un jour de présence.");
       return;
     }
     setSaving(true);
@@ -155,7 +184,7 @@ export default function Apprenants() {
                     <button onClick={() => navigate(`/apprenants/${a.id}`)} className="text-sm font-medium text-[#2C2C2C] hover:text-[#2D4A22] text-left" data-testid={`learner-name-${a.id}`}>
                       {a.prenom} {a.nom}
                     </button>
-                    <div className="text-xs text-[#A0A0A0] truncate">Entré le {formatDateFr(a.date_entree)}</div>
+                    <div className="text-xs text-[#A0A0A0] truncate">Entré le {formatDateFr(a.date_entree)} · {presenceLabel(a.jours_presence && a.jours_presence.length ? a.jours_presence : a.metrics.jours_presence)}</div>
                   </div>
                   <div className="md:col-span-2 flex items-center gap-2">
                     <FormationPill formation={a.formation} />
@@ -237,6 +266,22 @@ export default function Apprenants() {
             <div>
               <Label className="text-xs">Sortie prévue</Label>
               <Input data-testid="input-date-sortie" type="date" value={form.date_sortie_prevue} onChange={(e) => setForm({ ...form, date_sortie_prevue: e.target.value })} className="mt-1.5 border-[#E5E4DE]" />
+            </div>
+            <div className="col-span-2">
+              <Label className="text-xs">Jours de présence *</Label>
+              <div className="mt-1.5 flex gap-2" data-testid="jours-presence">
+                {JOURS.map((d) => {
+                  const active = form.jours_presence.includes(d.key);
+                  return (
+                    <button key={d.key} type="button" onClick={() => toggleJour(d.key)}
+                      data-testid={`jour-${d.key}`}
+                      className={`flex-1 rounded-lg border px-2 py-2 text-xs font-medium transition-colors ${active ? "bg-[#2D4A22] text-white border-[#2D4A22]" : "bg-white text-[#5C5C5C] border-[#E5E4DE] hover:bg-[#F0EFEA]"}`}>
+                      {d.label}
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="text-[11px] text-[#A0A0A0] mt-1">{form.jours_presence.length} jour(s)/semaine — sert au calcul de l'avancement attendu.</p>
             </div>
             <div className="col-span-2">
               <Label className="text-xs">Statut</Label>
