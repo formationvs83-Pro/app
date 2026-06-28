@@ -681,26 +681,13 @@ async def seed():
             description="Titre professionnel de niveau 4 (Bac).",
             duree_mois=12, couleur="#D97757",
             blocs=[
-                Bloc(titre="Assurer les travaux courants de secrétariat et assister une équipe",
-                     code="CCP1", ordre=0, competences=[
+                Bloc(titre="Assurer les travaux administratifs de secrétariat au quotidien",
+                     code="AT1", ordre=0, competences=[
                          Competence(titre="Produire des documents professionnels courants", code="C1.1"),
                          Competence(titre="Communiquer des informations par écrit", code="C1.2"),
                          Competence(titre="Assurer la traçabilité et la conservation des informations", code="C1.3"),
                          Competence(titre="Accueillir un visiteur et transmettre des informations oralement", code="C1.4"),
                          Competence(titre="Planifier et organiser les activités de l'équipe", code="C1.5"),
-                     ]),
-                Bloc(titre="Réaliser le traitement administratif des diverses fonctions de l'entreprise",
-                     code="CCP2", ordre=1, competences=[
-                         Competence(titre="Assurer l'administration des achats et des ventes", code="C2.1"),
-                         Competence(titre="Répondre aux demandes d'information et traiter les réclamations", code="C2.2"),
-                         Competence(titre="Assurer le suivi administratif courant du personnel", code="C2.3"),
-                     ]),
-                Bloc(titre="Assurer les travaux courants de comptabilité",
-                     code="CCP3", ordre=2, competences=[
-                         Competence(titre="Comptabiliser les documents commerciaux", code="C3.1"),
-                         Competence(titre="Comptabiliser les documents bancaires et effectuer le suivi de trésorerie", code="C3.2"),
-                         Competence(titre="Établir et comptabiliser les déclarations de TVA", code="C3.3"),
-                         Competence(titre="Contrôler, justifier et rectifier les comptes", code="C3.4"),
                      ]),
             ],
         ),
