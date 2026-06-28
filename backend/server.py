@@ -451,11 +451,8 @@ async def delete_competence(formation_id: str, bloc_id: str, competence_id: str)
 
 
 # ----------------------------- Routes: Apprenants -----------------------------
-async def enrich_apprenant(doc: dict) -> dict:
+def _enrich_with_formation(doc: dict, formation: Optional[dict]) -> dict:
     doc = clean(doc)
-    formation = await db.formations.find_one({"id": doc.get("formation_id")})
-    if formation:
-        formation = clean(formation)
     doc["formation"] = {
         "id": formation["id"],
         "code": formation["code"],
@@ -466,6 +463,13 @@ async def enrich_apprenant(doc: dict) -> dict:
     return doc
 
 
+async def enrich_apprenant(doc: dict) -> dict:
+    formation = await db.formations.find_one({"id": doc.get("formation_id")})
+    if formation:
+        formation = clean(formation)
+    return _enrich_with_formation(doc, formation)
+
+
 @api_router.get("/apprenants")
 async def list_apprenants(formation_id: Optional[str] = None, statut: Optional[str] = None):
     query = {}
@@ -474,7 +478,11 @@ async def list_apprenants(formation_id: Optional[str] = None, statut: Optional[s
     if statut:
         query["statut"] = statut
     docs = await db.apprenants.find(query).to_list(2000)
-    result = [await enrich_apprenant(d) for d in docs]
+    # Batch-load formations once (évite le problème N+1)
+    fids = list({d.get("formation_id") for d in docs if d.get("formation_id")})
+    formations = await db.formations.find({"id": {"$in": fids}}).to_list(1000) if fids else []
+    fmap = {f["id"]: clean(f) for f in formations}
+    result = [_enrich_with_formation(d, fmap.get(d.get("formation_id"))) for d in docs]
     result.sort(key=lambda x: (x.get("nom") or "").lower())
     return result
 
@@ -546,7 +554,9 @@ async def recommandations(apprenant_id: str):
     formation = clean(formation)
     prog = doc.get("progression", {})
 
-    ressources = [clean(r) for r in await db.ressources.find().to_list(2000)]
+    ressources = [clean(r) for r in await db.ressources.find(
+        {"$or": [{"formation_id": doc.get("formation_id")}, {"formation_id": None}]}
+    ).to_list(2000)]
     by_comp = {}
     by_bloc = {}
     for r in ressources:
@@ -745,7 +755,10 @@ async def generer_sessions(payload: GenererSessions):
     if not targets:
         raise HTTPException(400, "Sélectionnez au moins un jour")
 
-    existing = await db.sessions.find({}).to_list(5000)
+    existing = await db.sessions.find(
+        {"date": {"$gte": payload.date_debut, "$lte": payload.date_fin}},
+        {"_id": 0, "date": 1, "titre": 1, "formation_id": 1},
+    ).to_list(5000)
     existing_keys = {(clean(s).get("date"), s.get("titre"), s.get("formation_id")) for s in existing}
 
     created = 0
@@ -833,7 +846,10 @@ async def delete_ressource(ressource_id: str):
 async def dashboard_stats():
     formations = [clean(f) for f in await db.formations.find().to_list(1000)]
     formations_by_id = {f["id"]: f for f in formations}
-    apprenants = await db.apprenants.find().to_list(2000)
+    apprenants = await db.apprenants.find({}, {
+        "_id": 0, "id": 1, "formation_id": 1, "statut": 1, "progression": 1,
+        "date_entree": 1, "jours_presence": 1, "jours_par_semaine": 1,
+    }).to_list(2000)
 
     total_actifs = 0
     en_retard = 0
