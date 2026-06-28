@@ -18,7 +18,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Plus, Search, ChevronRight, Trash2, Pencil } from "lucide-react";
 import { toast } from "sonner";
 
-const empty = { nom: "", prenom: "", email: "", telephone: "", formation_id: "", date_entree: "", date_sortie_prevue: "", jours_presence: ["mardi", "jeudi"], statut: "actif", notes: "" };
+const empty = { nom: "", prenom: "", email: "", telephone: "", formation_id: "", date_entree: "", date_sortie_prevue: "", jours_presence: ["mardi", "jeudi"], absences: [], statut: "actif", notes: "" };
 
 const JOURS = [
   { key: "lundi", label: "Lun" },
@@ -71,6 +71,7 @@ export default function Apprenants() {
       formation_id: a.formation_id, date_entree: (a.date_entree || "").slice(0, 10),
       date_sortie_prevue: (a.date_sortie_prevue || "").slice(0, 10),
       jours_presence: a.jours_presence && a.jours_presence.length ? a.jours_presence : ["mardi", "jeudi"],
+      absences: a.absences || [],
       statut: a.statut, notes: a.notes || "",
     });
     setDialogOpen(true);
@@ -84,6 +85,14 @@ export default function Apprenants() {
       return { ...f, jours_presence: ordered };
     });
   };
+
+  const addAbsence = () => setForm((f) => ({ ...f, absences: [...(f.absences || []), { debut: "", fin: "", motif: "" }] }));
+  const updateAbsence = (i, field, value) => setForm((f) => {
+    const next = [...f.absences];
+    next[i] = { ...next[i], [field]: value };
+    return { ...f, absences: next };
+  });
+  const removeAbsence = (i) => setForm((f) => ({ ...f, absences: f.absences.filter((_, idx) => idx !== i) }));
 
   const save = async () => {
     if (!form.nom || !form.prenom || !form.formation_id || !form.date_entree) {
@@ -260,11 +269,11 @@ export default function Apprenants() {
               </Select>
             </div>
             <div>
-              <Label className="text-xs">Date d'entrée *</Label>
+              <Label className="text-xs">Date de début de formation *</Label>
               <Input data-testid="input-date-entree" type="date" value={form.date_entree} onChange={(e) => setForm({ ...form, date_entree: e.target.value })} className="mt-1.5 border-[#E5E4DE]" />
             </div>
             <div>
-              <Label className="text-xs">Sortie prévue</Label>
+              <Label className="text-xs">Date de fin de formation</Label>
               <Input data-testid="input-date-sortie" type="date" value={form.date_sortie_prevue} onChange={(e) => setForm({ ...form, date_sortie_prevue: e.target.value })} className="mt-1.5 border-[#E5E4DE]" />
             </div>
             <div className="col-span-2">
@@ -282,6 +291,26 @@ export default function Apprenants() {
                 })}
               </div>
               <p className="text-[11px] text-[#A0A0A0] mt-1">{form.jours_presence.length} jour(s)/semaine — sert au calcul de l'avancement attendu.</p>
+            </div>
+            <div className="col-span-2">
+              <div className="flex items-center justify-between">
+                <Label className="text-xs">Absences (stage, congés…)</Label>
+                <button type="button" onClick={addAbsence} data-testid="add-absence" className="text-xs text-[#2D4A22] font-medium hover:underline flex items-center gap-1">
+                  <Plus className="h-3.5 w-3.5" /> Ajouter
+                </button>
+              </div>
+              <div className="mt-1.5 space-y-2" data-testid="absences-list">
+                {(form.absences || []).length === 0 && <p className="text-[11px] text-[#A0A0A0]">Aucune absence. Les jours d'absence sont déduits des jours de cours suivis.</p>}
+                {(form.absences || []).map((ab, i) => (
+                  <div key={i} className="flex flex-col sm:flex-row gap-2 items-start sm:items-center bg-[#F9F8F6] border border-[#E5E4DE] rounded-lg p-2" data-testid={`absence-${i}`}>
+                    <Input type="date" value={ab.debut} onChange={(e) => updateAbsence(i, "debut", e.target.value)} className="h-8 text-xs border-[#E5E4DE] bg-white sm:w-36" data-testid={`absence-debut-${i}`} />
+                    <span className="text-xs text-[#A0A0A0]">au</span>
+                    <Input type="date" value={ab.fin} onChange={(e) => updateAbsence(i, "fin", e.target.value)} className="h-8 text-xs border-[#E5E4DE] bg-white sm:w-36" data-testid={`absence-fin-${i}`} />
+                    <Input placeholder="Motif" value={ab.motif} onChange={(e) => updateAbsence(i, "motif", e.target.value)} className="h-8 text-xs border-[#E5E4DE] bg-white flex-1" data-testid={`absence-motif-${i}`} />
+                    <button type="button" onClick={() => removeAbsence(i)} className="text-[#C4C2B6] hover:text-[#C2410C]" data-testid={`remove-absence-${i}`}><Trash2 className="h-4 w-4" /></button>
+                  </div>
+                ))}
+              </div>
             </div>
             <div className="col-span-2">
               <Label className="text-xs">Statut</Label>

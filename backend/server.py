@@ -91,15 +91,25 @@ def est_ferme(d: date) -> bool:
     return False
 
 
-def count_jours_presence(d_entree: date, d_today: date, jours: list) -> int:
-    """Compte les jours de cours réellement suivis (jours de présence), hors fermetures et jours fériés."""
+def count_jours_presence(d_entree: date, d_today: date, jours: list, absences: list = None) -> int:
+    """Compte les jours de cours réellement suivis (jours de présence), hors fermetures, jours fériés et absences individuelles."""
     targets = {WEEKDAY_MAP[j] for j in (jours or []) if j in WEEKDAY_MAP}
     if not targets or d_today < d_entree:
         return 0
+    periods = []
+    for a in (absences or []):
+        ad = parse_date(a.get("debut"))
+        af = parse_date(a.get("fin"))
+        if ad and af:
+            periods.append((ad, af))
+
+    def in_absence(d):
+        return any(ad <= d <= af for ad, af in periods)
+
     count = 0
     cur = d_entree
     while cur <= d_today:
-        if cur.weekday() in targets and not est_ferme(cur):
+        if cur.weekday() in targets and not est_ferme(cur) and not in_absence(cur):
             count += 1
         cur += timedelta(days=1)
     return count
@@ -129,6 +139,7 @@ class Formation(BaseModel):
     duree_mois: int = 12
     jours_cibles: int = 90
     couleur: Optional[str] = "#2D4A22"
+    drive_url: Optional[str] = ""
     blocs: List[Bloc] = []
     created_at: str = Field(default_factory=now_iso)
 
@@ -140,6 +151,7 @@ class FormationCreate(BaseModel):
     duree_mois: int = 12
     jours_cibles: int = 90
     couleur: Optional[str] = "#2D4A22"
+    drive_url: Optional[str] = ""
 
 
 class FormationUpdate(BaseModel):
@@ -149,6 +161,7 @@ class FormationUpdate(BaseModel):
     duree_mois: Optional[int] = None
     jours_cibles: Optional[int] = None
     couleur: Optional[str] = None
+    drive_url: Optional[str] = None
     blocs: Optional[List[Bloc]] = None
 
 
@@ -163,6 +176,7 @@ class Apprenant(BaseModel):
     date_sortie_prevue: Optional[str] = None
     jours_par_semaine: int = 2  # déduit de jours_presence
     jours_presence: List[str] = ["mardi", "jeudi"]  # parmi mardi / jeudi
+    absences: List[dict] = []  # [{debut, fin, motif}]
     statut: str = "actif"  # actif | termine | abandon | suspendu
     notes: Optional[str] = ""
     progression: dict = {}  # competence_id -> {statut, date_maj}
@@ -178,6 +192,7 @@ class ApprenantCreate(BaseModel):
     date_entree: str
     date_sortie_prevue: Optional[str] = None
     jours_presence: List[str] = ["mardi", "jeudi"]
+    absences: List[dict] = []
     statut: str = "actif"
     notes: Optional[str] = ""
 
@@ -191,6 +206,7 @@ class ApprenantUpdate(BaseModel):
     date_entree: Optional[str] = None
     date_sortie_prevue: Optional[str] = None
     jours_presence: Optional[List[str]] = None
+    absences: Optional[List[dict]] = None
     statut: Optional[str] = None
     notes: Optional[str] = None
 
@@ -234,6 +250,7 @@ class Ressource(BaseModel):
     bloc_id: Optional[str] = None
     competence_id: Optional[str] = None
     url: Optional[str] = ""
+    drive_url: Optional[str] = ""
     contenu: Optional[str] = ""
     description: Optional[str] = ""
     created_at: str = Field(default_factory=now_iso)
@@ -246,6 +263,7 @@ class RessourceCreate(BaseModel):
     bloc_id: Optional[str] = None
     competence_id: Optional[str] = None
     url: Optional[str] = ""
+    drive_url: Optional[str] = ""
     contenu: Optional[str] = ""
     description: Optional[str] = ""
 
@@ -289,7 +307,7 @@ def compute_metrics(apprenant: dict, formation: Optional[dict]) -> dict:
     if d_entree:
         today = date.today()
         jours_ecoules = max(0, (today - d_entree).days)
-        jours_suivis = count_jours_presence(d_entree, today, jours_presence)
+        jours_suivis = count_jours_presence(d_entree, today, jours_presence, apprenant.get("absences"))
         if jours_cibles > 0:
             pct_attendu = max(0, min(100, round((jours_suivis / jours_cibles) * 100)))
 
@@ -586,7 +604,12 @@ async def recommandations(apprenant_id: str):
             })
     items.sort(key=lambda x: rang.get(x["statut"], 2))
     total = sum(len(i["ressources"]) for i in items)
-    return {"competences": items, "total_supports": total}
+    return {
+        "competences": items,
+        "total_supports": total,
+        "formation_drive_url": formation.get("drive_url", ""),
+        "formation_intitule": formation.get("intitule", ""),
+    }
 
 
 @api_router.get("/apprenants/{apprenant_id}/bilan.pdf")

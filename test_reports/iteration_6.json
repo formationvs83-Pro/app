@@ -1,0 +1,29 @@
+{
+  "summary": "Itération 6 testée: absences individuelles, drive_url (formation+ressource), recommandations.formation_drive_url, révision=100%, dashboard learners list, espace de travail. 7/7 backend tests + UI smoke OK.",
+  "backend_issues": { "critical": [], "minor": [] },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Tous les Dialog shadcn", "issues": ["Warning a11y récurrent: 'Missing Description or aria-describedby for DialogContent'. Non bloquant. Ajouter <DialogDescription> dans Apprenants/Formations/Ressources/Planning dialogs."]}
+    ]
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_iter6.py",
+    "/app/test_reports/pytest/iter6_results.xml"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "compute_metrics: les apprenantes en révision ont pct_attendu calculé avec date_entree de 2025 → jours_suivis très élevé mais pct_attendu cappé à 100, donc état=a_jour correct. OK.",
+    "Apprenant.absences: typé List[dict] (sans modèle Pydantic Absence). Validation permissive — un client pourrait poster {debut: 'invalid'}; parse_date renvoie None et l'absence est ignorée silencieusement. Acceptable mais un modèle Absence(debut:str, fin:str, motif:str='') serait plus strict.",
+    "Ressource: drive_url ajouté en parallèle de url; UI bascule sur drive_url en priorité dans recommandations (FolderOpen au lieu du type icon) — comportement cohérent.",
+    "Dashboard 'dash-learners-list' liste TOUS les apprenants (y compris terminés/suspendus). Acceptable car l'utilisatrice voit 'fin de parcours' explicitement; un futur filtre par statut serait sympa."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter6.py", "/app/test_reports/iteration_6.json"],
+  "success_rate": {"backend": "100% (7/7)", "frontend": "100% (smoke)"},
+  "seed_data_creation": "Aucune. Une ressource TEST_iter6_ressource et une absence COUR ont été créées puis supprimées/restaurées par le test (drive_url SAMA restauré).",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "11 apprenantes réelles persistantes (ne pas supprimer). Today=28 juin 2026. Drive URLs SAMA/SA/SC en place. 4 apprenantes en révision (BOLLARO, DIERENDONCK, MIGNEREY, JEANNOT) ont 100% et état a_jour. COUR Christelle jeudi-only, absence d'octobre future (n'impacte pas jours_suivis aujourd'hui mais une absence sur juin réduit bien le compteur — preuve que count_jours_presence prend bien en compte les absences).",
+  "rca_of_the_issue": "Aucun bug détecté. Tous critères iter6 validés: (1) PUT /apprenants/{id} avec absences:[{debut,fin,motif}] persiste — vérifié; (2) absences passées réduisent jours_suivis (testé sur COUR avec absence juin 2026); (3) Formation.drive_url + Ressource.drive_url POST/PUT/GET — OK; (4) /apprenants/{id}/recommandations renvoie formation_drive_url et formation_intitule — OK; (5) 4 apprenantes révision pct_reel=100 etat=a_jour — OK; (6) UI: dash-learners-list (11 lignes avec dates début→fin), espace-travail card avec apprenant-drive-link et message 'phase de révision' pour BOLLARO, formation-drive-link visible + champ formation-drive dans dialog, 3 open-drive-{id} en ressources + champ ressource-drive dans dialog — tous OK."
+}

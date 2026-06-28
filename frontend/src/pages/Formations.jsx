@@ -14,7 +14,7 @@ import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
-import { Plus, Trash2, Pencil, Layers, Sparkles, GripVertical } from "lucide-react";
+import { Plus, Trash2, Pencil, Layers, Sparkles, GripVertical, FolderOpen } from "lucide-react";
 import { toast } from "sonner";
 
 export default function Formations() {
@@ -22,7 +22,7 @@ export default function Formations() {
   const [loading, setLoading] = useState(true);
   const [active, setActive] = useState("");
   const [fDialog, setFDialog] = useState(false);
-  const [fForm, setFForm] = useState({ code: "", intitule: "", description: "", jours_cibles: 90, couleur: "#2D4A22" });
+  const [fForm, setFForm] = useState({ code: "", intitule: "", description: "", jours_cibles: 90, couleur: "#2D4A22", drive_url: "" });
   const [editingF, setEditingF] = useState(null);
 
   const load = async () => {
@@ -48,8 +48,8 @@ export default function Formations() {
     load();
   };
 
-  const openCreateF = () => { setEditingF(null); setFForm({ code: "", intitule: "", description: "", jours_cibles: 90, couleur: "#2D4A22" }); setFDialog(true); };
-  const openEditF = (f) => { setEditingF(f); setFForm({ code: f.code, intitule: f.intitule, description: f.description || "", jours_cibles: f.jours_cibles ?? 90, couleur: f.couleur || "#2D4A22" }); setFDialog(true); };
+  const openCreateF = () => { setEditingF(null); setFForm({ code: "", intitule: "", description: "", jours_cibles: 90, couleur: "#2D4A22", drive_url: "" }); setFDialog(true); };
+  const openEditF = (f) => { setEditingF(f); setFForm({ code: f.code, intitule: f.intitule, description: f.description || "", jours_cibles: f.jours_cibles ?? 90, couleur: f.couleur || "#2D4A22", drive_url: f.drive_url || "" }); setFDialog(true); };
 
   const saveF = async () => {
     if (!fForm.code || !fForm.intitule) { toast.error("Code et intitulé requis."); return; }
@@ -125,6 +125,10 @@ export default function Formations() {
               <Label className="text-xs">Description</Label>
               <Textarea data-testid="formation-description" value={fForm.description} onChange={(e) => setFForm({ ...fForm, description: e.target.value })} className="mt-1.5 border-[#E5E4DE]" rows={2} />
             </div>
+            <div>
+              <Label className="text-xs">Lien Google Drive (dossier des supports)</Label>
+              <Input data-testid="formation-drive" value={fForm.drive_url} onChange={(e) => setFForm({ ...fForm, drive_url: e.target.value })} placeholder="https://drive.google.com/..." className="mt-1.5 border-[#E5E4DE]" />
+            </div>
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setFDialog(false)} className="rounded-lg">Annuler</Button>
@@ -157,9 +161,15 @@ function FormationEditor({ formation, onChange, onEditFormation, onDeleteFormati
           <div>
             <h2 className="text-xl font-semibold text-[#2C2C2C]" style={{ fontFamily: "Work Sans" }}>{formation.intitule}</h2>
             <p className="text-sm text-[#7C7C7C] mt-1">{formation.description || "Aucune description."}</p>
-            <div className="flex items-center gap-4 mt-3 text-xs text-[#7C7C7C]">
+            <div className="flex items-center gap-4 mt-3 text-xs text-[#7C7C7C] flex-wrap">
               <span className="flex items-center gap-1.5"><Layers className="h-3.5 w-3.5" />{formation.blocs.length} bloc(s) · {totalComp} compétence(s)</span>
               <span>Objectif : {formation.jours_cibles ?? 90} jours de formation</span>
+              {formation.drive_url && (
+                <a href={formation.drive_url} target="_blank" rel="noopener noreferrer" data-testid="formation-drive-link"
+                  className="inline-flex items-center gap-1.5 text-[#2D4A22] font-medium hover:underline">
+                  <FolderOpen className="h-3.5 w-3.5" /> Dossier Google Drive
+                </a>
+              )}
             </div>
           </div>
           <div className="flex items-center gap-1 shrink-0">

@@ -5,7 +5,7 @@ import { presenceLabel } from "@/pages/Apprenants";
 import { Card, EtatBadge, StatutBadge, FormationPill, DualProgress } from "@/components/common";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { ArrowLeft, Mail, Phone, CalendarDays, Circle, CircleDot, CheckCircle2, Lightbulb, ExternalLink, FileText, PencilRuler, HelpCircle, Paperclip, Link2, FileDown } from "lucide-react";
+import { ArrowLeft, Mail, Phone, CalendarDays, Circle, CircleDot, CheckCircle2, Lightbulb, ExternalLink, FileText, PencilRuler, HelpCircle, Paperclip, Link2, FileDown, FolderOpen, Compass } from "lucide-react";
 import { toast } from "sonner";
 
 const CYCLE = { non_demarre: "en_cours", en_cours: "acquis", acquis: "non_demarre" };
@@ -97,6 +97,30 @@ export default function ApprenantDetail() {
         {data.notes && <p className="mt-5 text-sm text-[#5C5C5C] bg-[#F9F8F6] rounded-lg p-3 border border-[#E5E4DE]"><span className="text-xs uppercase tracking-wide text-[#A0A0A0] block mb-1">Notes</span>{data.notes}</p>}
       </Card>
 
+      {reco && (reco.formation_drive_url || reco.competences.length > 0) && (
+        <Card className="mb-4 p-5" data-testid="espace-travail">
+          <div className="flex flex-col sm:flex-row sm:items-center gap-3 sm:justify-between">
+            <div className="flex items-start gap-2.5">
+              <Compass className="h-5 w-5 text-[#2D4A22] mt-0.5 shrink-0" />
+              <div>
+                <h3 className="text-sm font-medium text-[#2C2C2C]" style={{ fontFamily: "Work Sans" }}>Espace de travail</h3>
+                <p className="text-xs text-[#7C7C7C] mt-0.5 max-w-xl">
+                  {reco.competences.length > 0
+                    ? "Voici ce qu'il reste à travailler et apprendre. Ouvre le dossier Google Drive pour retrouver tous les supports de ta formation, puis avance compétence par compétence ci-dessous."
+                    : "Toutes les compétences sont acquises 🎉 — phase de révision. Le dossier Google Drive contient l'ensemble des supports à revoir."}
+                </p>
+              </div>
+            </div>
+            {reco.formation_drive_url && (
+              <a href={reco.formation_drive_url} target="_blank" rel="noopener noreferrer" data-testid="apprenant-drive-link"
+                className="inline-flex items-center gap-2 rounded-lg bg-[#2D4A22] text-white px-3.5 py-2 text-sm font-medium hover:bg-[#1F3317] transition-colors shrink-0">
+                <FolderOpen className="h-4 w-4" /> Dossier Google Drive
+              </a>
+            )}
+          </div>
+        </Card>
+      )}
+
       {reco && reco.competences.length > 0 && (
         <Card className="mb-6 overflow-hidden" data-testid="recommandations-panel">
           <div className="flex items-center gap-2 px-5 py-3.5 bg-[#FBF7EE] border-b border-[#EFE7D6]">
@@ -117,15 +141,16 @@ export default function ApprenantDetail() {
                 <div className="flex flex-wrap gap-2 pl-1">
                   {item.ressources.map((r) => {
                     const Icon = RES_ICON[r.type] || FileText;
+                    const link = r.drive_url || r.url;
                     const inner = (
                       <>
-                        <Icon className="h-3.5 w-3.5 text-[#2D4A22]" />
+                        {r.drive_url ? <FolderOpen className="h-3.5 w-3.5 text-[#4A6FA5]" /> : <Icon className="h-3.5 w-3.5 text-[#2D4A22]" />}
                         <span className="truncate max-w-[200px]">{r.titre}</span>
-                        {r.url && <ExternalLink className="h-3 w-3 text-[#A0A0A0]" />}
+                        {link && <ExternalLink className="h-3 w-3 text-[#A0A0A0]" />}
                       </>
                     );
-                    return r.url ? (
-                      <a key={r.id} href={r.url} target="_blank" rel="noopener noreferrer"
+                    return link ? (
+                      <a key={r.id} href={link} target="_blank" rel="noopener noreferrer"
                         className="inline-flex items-center gap-1.5 text-xs bg-white border border-[#E5E4DE] rounded-full px-3 py-1.5 hover:bg-[#F0EFEA] transition-colors"
                         data-testid={`reco-ressource-${r.id}`}>{inner}</a>
                     ) : (

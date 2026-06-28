@@ -14,7 +14,7 @@ import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
-import { Plus, FileText, PencilRuler, HelpCircle, Paperclip, Link2, ExternalLink, Trash2, Pencil, Target } from "lucide-react";
+import { Plus, FileText, PencilRuler, HelpCircle, Paperclip, Link2, ExternalLink, Trash2, Pencil, Target, FolderOpen } from "lucide-react";
 import { toast } from "sonner";
 
 const TYPE_META = {
@@ -25,7 +25,7 @@ const TYPE_META = {
   lien: { label: "Lien", icon: Link2, color: "#C2410C", bg: "#F9EAE5" },
 };
 
-const empty = { titre: "", type: "cours", formation_id: "none", comp_ref: "none", url: "", contenu: "", description: "" };
+const empty = { titre: "", type: "cours", formation_id: "none", comp_ref: "none", url: "", drive_url: "", contenu: "", description: "" };
 
 export default function Ressources() {
   const [ressources, setRessources] = useState([]);
@@ -62,7 +62,7 @@ export default function Ressources() {
       bloc_id = b || null; competence_id = c || null;
     }
     const payload = {
-      titre: form.titre, type: form.type, url: form.url, contenu: form.contenu, description: form.description,
+      titre: form.titre, type: form.type, url: form.url, drive_url: form.drive_url || "", contenu: form.contenu, description: form.description,
       formation_id: form.formation_id === "none" ? null : form.formation_id,
       bloc_id, competence_id,
     };
@@ -146,10 +146,19 @@ export default function Ressources() {
                   )}
                   {r.description && <p className="text-xs text-[#7C7C7C] mt-1.5 line-clamp-2">{r.description}</p>}
                 </div>
-                {r.url && (
-                  <a href={r.url} target="_blank" rel="noopener noreferrer" className="mt-3 inline-flex items-center gap-1.5 text-xs text-[#2D4A22] font-medium hover:gap-2 transition-all" data-testid={`open-ressource-${r.id}`}>
-                    Ouvrir le lien <ExternalLink className="h-3.5 w-3.5" />
-                  </a>
+                {(r.url || r.drive_url) && (
+                  <div className="mt-3 flex flex-col gap-1.5">
+                    {r.url && (
+                      <a href={r.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 text-xs text-[#2D4A22] font-medium hover:gap-2 transition-all" data-testid={`open-ressource-${r.id}`}>
+                        Ouvrir le lien <ExternalLink className="h-3.5 w-3.5" />
+                      </a>
+                    )}
+                    {r.drive_url && (
+                      <a href={r.drive_url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 text-xs text-[#4A6FA5] font-medium hover:gap-2 transition-all" data-testid={`open-drive-${r.id}`}>
+                        <FolderOpen className="h-3.5 w-3.5" /> Google Drive
+                      </a>
+                    )}
+                  </div>
                 )}
               </Card>
             );
@@ -206,6 +215,10 @@ export default function Ressources() {
             <div>
               <Label className="text-xs">Lien (URL)</Label>
               <Input data-testid="ressource-url" value={form.url} onChange={(e) => setForm({ ...form, url: e.target.value })} placeholder="https://…" className="mt-1.5 border-[#E5E4DE]" />
+            </div>
+            <div>
+              <Label className="text-xs">Lien Google Drive</Label>
+              <Input data-testid="ressource-drive" value={form.drive_url} onChange={(e) => setForm({ ...form, drive_url: e.target.value })} placeholder="https://drive.google.com/…" className="mt-1.5 border-[#E5E4DE]" />
             </div>
             <div>
               <Label className="text-xs">Description</Label>

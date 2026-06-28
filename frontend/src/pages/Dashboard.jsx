@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api, formatDateFr } from "@/lib/api";
-import { PageHeader, Card } from "@/components/common";
+import { PageHeader, Card, EtatBadge, FormationPill } from "@/components/common";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Users, CheckCircle2, AlertTriangle, Clock, CalendarDays, ArrowRight, Sparkles } from "lucide-react";
@@ -11,13 +11,16 @@ const TYPE_LABEL = { cours: "Cours", evaluation: "Évaluation", atelier: "Atelie
 
 export default function Dashboard() {
   const [stats, setStats] = useState(null);
+  const [apprenants, setApprenants] = useState([]);
   const [loading, setLoading] = useState(true);
   const navigate = useNavigate();
 
   const load = async () => {
     setLoading(true);
     try {
-      setStats(await api.stats());
+      const [s, a] = await Promise.all([api.stats(), api.listApprenants()]);
+      setStats(s);
+      setApprenants(a);
     } finally {
       setLoading(false);
     }
@@ -143,6 +146,46 @@ export default function Dashboard() {
               </button>
             </Card>
           </div>
+
+          <Card className="mt-4 md:mt-6 overflow-hidden" data-testid="dash-learners-list">
+            <div className="flex items-center justify-between px-6 py-4 border-b border-[#E5E4DE]">
+              <div>
+                <h3 className="text-lg font-medium" style={{ fontFamily: "Work Sans" }}>Apprenantes & dates de formation</h3>
+                <p className="text-xs text-[#7C7C7C] mt-0.5">Début → fin de parcours et état d'avancement</p>
+              </div>
+              <button onClick={() => navigate("/apprenants")} className="text-xs text-[#2D4A22] font-medium flex items-center gap-1 hover:gap-2 transition-all">
+                Gérer <ArrowRight className="h-3.5 w-3.5" />
+              </button>
+            </div>
+            {apprenants.length === 0 ? (
+              <p className="px-6 py-8 text-sm text-[#A0A0A0] text-center">Aucune apprenante enregistrée.</p>
+            ) : (
+              <div className="divide-y divide-[#F0EFEA]">
+                {apprenants.map((a) => (
+                  <button key={a.id} onClick={() => navigate(`/apprenants/${a.id}`)} data-testid={`dash-learner-${a.id}`}
+                    className="w-full flex items-center gap-4 px-6 py-3 hover:bg-[#FCFCFB] transition-colors text-left">
+                    <div className="h-9 w-9 rounded-full bg-[#E8F0E9] flex items-center justify-center text-[#2D4A22] font-semibold text-xs shrink-0">
+                      {a.prenom?.[0]}{a.nom?.[0]}
+                    </div>
+                    <div className="min-w-0 flex-1 grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
+                      <div className="sm:col-span-4 min-w-0">
+                        <div className="text-sm font-medium text-[#2C2C2C] truncate">{a.prenom} {a.nom}</div>
+                        <FormationPill formation={a.formation} />
+                      </div>
+                      <div className="sm:col-span-5 text-xs text-[#5C5C5C] flex items-center gap-1.5">
+                        <CalendarDays className="h-3.5 w-3.5 text-[#A0A0A0]" />
+                        {formatDateFr(a.date_entree)} <ArrowRight className="h-3 w-3 text-[#C4C2B6]" /> {a.date_sortie_prevue ? formatDateFr(a.date_sortie_prevue) : "—"}
+                      </div>
+                      <div className="sm:col-span-3 flex sm:justify-end items-center gap-2">
+                        <span className="text-xs text-[#7C7C7C]">{a.metrics.pct_reel}%</span>
+                        <EtatBadge etat={a.metrics.etat} />
+                      </div>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            )}
+          </Card>
         </>
       )}
     </div>
